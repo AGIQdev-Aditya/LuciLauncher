@@ -102,6 +102,7 @@ enum class SwipeDownAction(val label: String) {
   NOTIFICATIONS("Notifs"),
   CONTROL_CENTER("Control"),
   SPOTLIGHT("Search"),
+  RECENTS("Recents"),
 }
 
 @Serializable

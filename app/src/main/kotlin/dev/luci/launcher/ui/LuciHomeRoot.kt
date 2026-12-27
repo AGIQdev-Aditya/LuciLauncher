@@ -479,6 +479,16 @@ fun LuciHomeRoot(
         closeDrawer()
         studioOpen = true
       }
+      "recents" -> {
+        if (!LuciAccessibilityService.openRecents()) {
+          Toast.makeText(
+            context,
+            "Enable Luci Notifications, Control & Lock in Accessibility for System Recents",
+            Toast.LENGTH_SHORT,
+          ).show()
+          appRepo.launchSystemAction("accessibility")
+        }
+      }
       "calendar" -> {
         if (
           ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) !=
@@ -658,6 +668,7 @@ fun LuciHomeRoot(
                             openDrawer()
                             true
                           }
+                          SwipeDownAction.RECENTS -> appRepo.launchSystemAction("recents")
                         }
                       if (!opened) {
                         Toast.makeText(

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
@@ -81,6 +82,7 @@ private data class QuickToolItem(val label: String, val icon: ImageVector, val a
 
 private val QUICK_TOOLS =
   listOf(
+    QuickToolItem("Recents", Icons.Rounded.History, "recents"),
     QuickToolItem("Alarms", Icons.Rounded.Alarm, "alarms"),
     QuickToolItem("Calculator", Icons.Rounded.Calculate, "calc"),
     QuickToolItem("Calendar", Icons.Rounded.CalendarMonth, "calendar"),
