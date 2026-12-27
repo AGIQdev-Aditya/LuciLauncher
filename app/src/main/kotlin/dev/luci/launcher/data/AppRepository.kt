@@ -604,27 +604,79 @@ class AppRepository(context: Context) {
   }
 
   private fun classifyApp(info: ApplicationInfo, pkg: String): AppCategory {
+    val p = pkg.lowercase()
+    // Keep camera, gallery/albums, and hardware benchmarks out of Games/Media folders.
+    if (listOf("camera", "gallery", "album", "photos", "antutu", "benchmark", "cpuz", "geekbench").any { p.contains(it) }) {
+      return AppCategory.UTILITIES
+    }
+    if (listOf("game", "epic", "roblox", "minecraft", "pubg", "bgmi", "codm", "activision", "chess", "supercell", "unity")
+        .any { p.contains(it) }
+    ) {
+      return AppCategory.GAMES
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       when (info.category) {
         ApplicationInfo.CATEGORY_GAME -> return AppCategory.GAMES
         ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.COMMUNICATION
         ApplicationInfo.CATEGORY_PRODUCTIVITY -> return AppCategory.PRODUCTIVITY
         ApplicationInfo.CATEGORY_AUDIO,
-        ApplicationInfo.CATEGORY_VIDEO,
-        ApplicationInfo.CATEGORY_IMAGE -> return AppCategory.MEDIA
+        ApplicationInfo.CATEGORY_VIDEO -> return AppCategory.MEDIA
       }
     }
-    val p = pkg.lowercase()
     return when {
       listOf("whatsapp", "telegram", "discord", "instagram", "snapchat", "dialer", "messaging", "contacts", "mail", "gmail", "x.android", "twitter")
         .any { p.contains(it) } -> AppCategory.COMMUNICATION
-      listOf("docs", "sheets", "drive", "notion", "obsidian", "calendar", "notes", "office", "pdf", "chatgpt", "claude", "gemini", "github", "termux", "code")
+      listOf("docs", "sheets", "drive", "notion", "obsidian", "calendar", "notes", "office", "pdf", "chatgpt", "openai", "claude", "gemini", "perplexity", "github", "termux", "code")
         .any { p.contains(it) } -> AppCategory.PRODUCTIVITY
-      listOf("youtube", "spotify", "music", "camera", "gallery", "photos", "vlc", "netflix", "mxtech", "recorder")
+      listOf("youtube", "spotify", "music", "vlc", "netflix", "prime", "hotstar", "jiosaavn", "mxtech")
         .any { p.contains(it) } -> AppCategory.MEDIA
-      listOf("game", "epic", "roblox", "minecraft", "pubg", "bgmi", "chess", "supercell", "unity")
-        .any { p.contains(it) } -> AppCategory.GAMES
       else -> AppCategory.UTILITIES
+    }
+  }
+
+  companion object {
+    /** Builds curated, non-random starter folders from installed apps (AI/Study, Comms, Games). */
+    fun buildSuggestedFolders(apps: List<AppEntry>): Map<String, List<String>> {
+      fun scoreStudy(app: AppEntry): Int {
+        val p = app.packageName.lowercase()
+        val l = app.label.lowercase()
+        return when {
+          listOf("openai", "chatgpt", "gemini", "claude", "perplexity", "antigravity").any { p.contains(it) || l.contains(it) } -> 0
+          listOf("docs", "sheets", "drive", "notion", "obsidian", "github", "termux", "classroom", "nxtwave", "ccbp").any { p.contains(it) || l.contains(it) } -> 1
+          app.category == AppCategory.PRODUCTIVITY -> 2
+          else -> 99
+        }
+      }
+
+      fun scoreSocial(app: AppEntry): Int {
+        val p = app.packageName.lowercase()
+        val l = app.label.lowercase()
+        return when {
+          listOf("whatsapp", "telegram", "discord", "instagram", "twitter", "x.android", "snapchat").any { p.contains(it) || l.contains(it) } -> 0
+          listOf("dialer", "messaging", "mms", "contacts", "gmail", "mail", "meet").any { p.contains(it) || l == "phone" || l == "messages" } -> 1
+          app.category == AppCategory.COMMUNICATION -> 2
+          else -> 99
+        }
+      }
+
+      fun scorePlay(app: AppEntry): Int {
+        val p = app.packageName.lowercase()
+        val l = app.label.lowercase()
+        if (listOf("camera", "gallery", "album", "photos", "antutu", "benchmark", "settings", "compass").any { p.contains(it) || l.contains(it) }) {
+          return 99
+        }
+        return when {
+          app.category == AppCategory.GAMES || listOf("codm", "activision", "pubg", "bgmi", "chess", "roblox", "minecraft", "gamecenter").any { p.contains(it) } -> 0
+          listOf("youtube", "spotify", "music", "netflix", "hotstar", "jiosaavn").any { p.contains(it) } -> 1
+          app.category == AppCategory.MEDIA -> 2
+          else -> 99
+        }
+      }
+
+      val study = apps.filter { scoreStudy(it) < 99 }.sortedBy(::scoreStudy).map { it.componentKey }.take(6)
+      val social = apps.filter { scoreSocial(it) < 99 }.sortedBy(::scoreSocial).map { it.componentKey }.take(6)
+      val play = apps.filter { scorePlay(it) < 99 }.sortedBy(::scorePlay).map { it.componentKey }.take(6)
+      return mapOf("study" to study, "social" to social, "media" to play)
     }
   }
 }

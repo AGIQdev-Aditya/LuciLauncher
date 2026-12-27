@@ -2,17 +2,24 @@ package dev.luci.launcher.ui
 
 import android.Manifest
 import android.app.Activity
+import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -66,12 +73,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.luci.launcher.R
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.data.DeviceTelemetry
 import dev.luci.launcher.data.LauncherPrefs
 import dev.luci.launcher.data.RecentAppsTracker
-import dev.luci.launcher.model.AppCategory
 import dev.luci.launcher.model.AppEntry
+import dev.luci.launcher.model.BackdropStyle
 import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HostedWidgetMeta
 import dev.luci.launcher.model.MotionProfile
@@ -94,8 +102,10 @@ import dev.luci.launcher.ui.drawer.AppDrawerSheet
 import dev.luci.launcher.ui.studio.LuciStudioSheet
 import dev.luci.launcher.widget.LuciWidgetManager
 import dev.luci.launcher.widget.WidgetPickerSheet
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LuciHomeRoot(
@@ -190,16 +200,9 @@ fun LuciHomeRoot(
           .map { it.componentKey }
           .take(8)
 
-      val study =
-        apps.filter { it.category == AppCategory.PRODUCTIVITY }.map { it.componentKey }.take(6)
-      val social =
-        apps.filter { it.category == AppCategory.COMMUNICATION }.map { it.componentKey }.take(6)
-      val media =
-        apps.filter { it.category == AppCategory.MEDIA || it.category == AppCategory.GAMES }.map { it.componentKey }.take(6)
-
       prefs.seedInitialHomeAndFoldersIfNeeded(
         suggestedHomeKeys = suggestedHome,
-        suggestedFolders = mapOf("study" to study, "social" to social, "media" to media),
+        suggestedFolders = AppRepository.buildSuggestedFolders(apps),
       )
     }
   }
@@ -472,12 +475,13 @@ fun LuciHomeRoot(
 
         Spacer(Modifier.height(10.dp))
 
-        // 2. 3-Page Flagship Home Pager
+        // 2. 3-Page Flagship Home Pager (leaves clean blank breathing room above Dock)
         HorizontalPager(
           state = pagerState,
           modifier =
             Modifier.weight(1f)
               .fillMaxWidth()
+              .padding(bottom = 26.dp)
               .pointerInput(pagerState.currentPage, settings.homeLayout, settings.swipeDownAction) {
                 if (pagerState.currentPage != 1 || settings.homeLayout != dev.luci.launcher.model.HomeLayoutMode.HYBRID) {
                   return@pointerInput
@@ -804,6 +808,51 @@ fun LuciHomeRoot(
         onDismiss = closeDrawer,
       )
     }
+
+    // Full-Screen Liquid Glass Settings Space
+    AnimatedVisibility(
+      visible = studioOpen,
+      enter = fadeIn(tween(170)) + slideInVertically(spring(0.86f, 540f)) { it / 6 },
+      exit = fadeOut(tween(130)) + slideOutVertically(tween(130)) { it / 6 },
+    ) {
+      LuciStudioSheet(
+        settings = settings,
+        apps = apps,
+        prefs = prefs,
+        appRepo = appRepo,
+        accentColor = accentColor,
+        backdrop = backdrop,
+        hasUsageAccess = hasUsageAccess,
+        hasAccessibility = LuciAccessibilityService.isConnected(),
+        hasNotifAccess = LuciNotificationService.isEnabled(context),
+        onSyncSystemWallpaper = {
+          scope.launch {
+            val resId =
+              if (settings.backdrop == BackdropStyle.DUSK) R.drawable.luci_dusk
+              else R.drawable.luci_prism
+            val ok =
+              withContext(Dispatchers.IO) {
+                runCatching {
+                  val bmp = BitmapFactory.decodeResource(context.resources, resId) ?: return@runCatching false
+                  WallpaperManager.getInstance(context).setBitmap(bmp)
+                  true
+                }.getOrDefault(false)
+              }
+            Toast.makeText(
+              context,
+              if (ok) "Synced to Phone & Recents wallpaper!" else "Unable to update system wallpaper",
+              Toast.LENGTH_SHORT,
+            ).show()
+          }
+        },
+        onOpenDefaultHome = { executeAction("default_home") },
+        onOpenNotificationAccess = { executeAction("notif_access") },
+        onOpenUsageAccess = { executeAction("usage_access") },
+        onOpenAccessibility = { executeAction("accessibility") },
+        onOpenGameCube = { executeAction("gamecube") },
+        onDismiss = { studioOpen = false },
+      )
+    }
   }
 
   // Sheets & Modals
@@ -876,21 +925,6 @@ fun LuciHomeRoot(
       },
       onToggleAppInFolder = { fid, key -> prefs.toggleAppInFolder(fid, key) },
       onDismiss = { openFolder = null },
-    )
-  }
-
-  if (studioOpen) {
-    LuciStudioSheet(
-      settings = settings,
-      apps = apps,
-      prefs = prefs,
-      accentColor = accentColor,
-      onOpenDefaultHome = { executeAction("default_home") },
-      onOpenNotificationAccess = { executeAction("notif_access") },
-      onOpenUsageAccess = { executeAction("usage_access") },
-      onOpenAccessibility = { executeAction("accessibility") },
-      onOpenGameCube = { executeAction("gamecube") },
-      onDismiss = { studioOpen = false },
     )
   }
 

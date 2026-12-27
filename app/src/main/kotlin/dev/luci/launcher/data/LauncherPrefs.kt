@@ -125,19 +125,30 @@ class LauncherPrefs(context: Context) {
     suggestedHomeKeys: List<String>,
     suggestedFolders: Map<String, List<String>>,
   ) {
-    if (prefs.getBoolean(KEY_SEEDED, false)) return
+    val alreadySeeded = prefs.getBoolean(KEY_SEEDED, false)
+    val cleanedFoldersV19 = prefs.getBoolean(KEY_V19_CLEAN_FOLDERS, false)
+    if (alreadySeeded && cleanedFoldersV19) return
     update { current ->
       val nextFolders =
         current.quickFolders.map { folder ->
           val seed = suggestedFolders[folder.id].orEmpty()
-          if (folder.componentKeys.isEmpty() && seed.isNotEmpty()) folder.copy(componentKeys = seed)
-          else folder
+          val renamed =
+            if (!cleanedFoldersV19 && folder.id == "media" && folder.name == "Play") "Games & Play"
+            else folder.name
+          if ((!alreadySeeded || !cleanedFoldersV19) && seed.isNotEmpty()) {
+            folder.copy(name = renamed, componentKeys = seed)
+          } else {
+            folder
+          }
         }
       val nextHome =
-        if (current.homePinnedKeys.isEmpty()) suggestedHomeKeys.take(8) else current.homePinnedKeys
+        if (!alreadySeeded && current.homePinnedKeys.isEmpty()) suggestedHomeKeys.take(8) else current.homePinnedKeys
       current.copy(homePinnedKeys = nextHome, quickFolders = nextFolders)
     }
-    prefs.edit().putBoolean(KEY_SEEDED, true).apply()
+    prefs.edit()
+      .putBoolean(KEY_SEEDED, true)
+      .putBoolean(KEY_V19_CLEAN_FOLDERS, true)
+      .apply()
   }
 
   fun recordLaunch(componentKey: String) = update { current ->
@@ -167,6 +178,40 @@ class LauncherPrefs(context: Context) {
     current.copy(quickFolders = nextFolders)
   }
 
+  fun renameFolder(folderId: String, newName: String) = update { current ->
+    val trimmed = newName.trim().take(24)
+    if (trimmed.isEmpty()) return@update current
+    current.copy(
+      quickFolders = current.quickFolders.map { if (it.id == folderId) it.copy(name = trimmed) else it }
+    )
+  }
+
+  fun setFolderColor(folderId: String, colorArgb: Long) = update { current ->
+    current.copy(
+      quickFolders = current.quickFolders.map { if (it.id == folderId) it.copy(colorArgb = colorArgb) else it }
+    )
+  }
+
+  fun createFolder(name: String, colorArgb: Long) = update { current ->
+    val trimmed = name.trim().take(24)
+    if (trimmed.isEmpty()) return@update current
+    val id = "custom_${System.currentTimeMillis()}"
+    current.copy(quickFolders = current.quickFolders + HomeFolder(id = id, name = trimmed, colorArgb = colorArgb))
+  }
+
+  fun deleteFolder(folderId: String) = update { current ->
+    current.copy(quickFolders = current.quickFolders.filterNot { it.id == folderId })
+  }
+
+  fun applySuggestedFolders(suggestedFolders: Map<String, List<String>>) = update { current ->
+    val next =
+      current.quickFolders.map { folder ->
+        val seed = suggestedFolders[folder.id]
+        if (seed != null) folder.copy(componentKeys = seed) else folder
+      }
+    current.copy(quickFolders = next)
+  }
+
   fun addHostedWidget(meta: HostedWidgetMeta) = update { current ->
     current.copy(hostedWidgets = current.hostedWidgets + meta)
   }
@@ -194,5 +239,6 @@ class LauncherPrefs(context: Context) {
     private const val KEY_SEEDED = "v2_seeded_once"
     private const val KEY_V13_CONCISE_HOME = "v13_concise_home_migrated"
     private const val KEY_V14_BUBBLE_GLASS = "v14_bubble_glass_migrated"
+    private const val KEY_V19_CLEAN_FOLDERS = "v19_clean_folders_fixed"
   }
 }

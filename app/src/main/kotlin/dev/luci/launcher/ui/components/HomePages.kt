@@ -16,8 +16,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -285,9 +287,9 @@ fun CenterHomePage(
     return
   }
 
-  // 5-OS Hybrid Center Home: Rich Top Clock + One UI Glass Folders + Interactive 4x2 Pinned Apps
+  // Concise Clean Home: Hero Clock + Wide Open Backdrop + 1 Single Row of 4 Essentials above Dock gap
   Column(
-    modifier = Modifier.fillMaxSize().padding(top = 12.dp, bottom = 8.dp),
+    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
     verticalArrangement = Arrangement.SpaceBetween,
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
@@ -1239,33 +1241,57 @@ private fun SwipeableLiquidNotificationCard(
             role = GlassRole.CARD,
           )
           .pointerInput(item.key) {
-            detectHorizontalDragGestures(
-              onHorizontalDrag = { change, dragAmount ->
-                if (dismissed) return@detectHorizontalDragGestures
-                change.consume()
-                scope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
-              },
-              onDragEnd = {
-                if (dismissed) return@detectHorizontalDragGestures
-                val threshold = cardWidthPx * 0.30f
-                if (abs(offsetX.value) >= threshold) {
-                  dismissed = true
-                  if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                  val exitTarget = if (offsetX.value >= 0f) cardWidthPx * 1.15f else -cardWidthPx * 1.15f
-                  scope.launch {
-                    offsetX.animateTo(exitTarget, tween(150))
-                    onDismiss()
+            val slop = viewConfiguration.touchSlop
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false)
+              var totalDx = 0f
+              var draggingRight = false
+              while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                  if (draggingRight) {
+                    change.consume()
+                    val threshold = cardWidthPx * 0.30f
+                    if (offsetX.value >= threshold && !dismissed) {
+                      dismissed = true
+                      if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                      val exitTarget = cardWidthPx * 1.15f
+                      scope.launch {
+                        offsetX.animateTo(exitTarget, tween(150))
+                        onDismiss()
+                      }
+                    } else if (!dismissed) {
+                      scope.launch { offsetX.animateTo(0f, spring(0.75f, 650f)) }
+                    }
                   }
-                } else {
-                  scope.launch { offsetX.animateTo(0f, spring(0.75f, 650f)) }
+                  break
                 }
-              },
-              onDragCancel = {
-                if (!dismissed) {
-                  scope.launch { offsetX.animateTo(0f, spring(0.75f, 650f)) }
+                val dx = change.positionChange().x
+                val dy = change.positionChange().y
+                if (!draggingRight) {
+                  totalDx += dx
+                  if (abs(dy) > slop && abs(dy) > abs(totalDx)) {
+                    break
+                  }
+                  if (totalDx < -slop) {
+                    // Leave left swipes unconsumed so HorizontalPager returns smoothly to Home
+                    break
+                  }
+                  if (totalDx > slop) {
+                    draggingRight = true
+                  }
                 }
-              },
-            )
+                if (draggingRight && !dismissed) {
+                  change.consume()
+                  val next = (offsetX.value + dx).coerceIn(0f, cardWidthPx * 1.2f)
+                  scope.launch { offsetX.snapTo(next) }
+                }
+              }
+              if (!dismissed && offsetX.value != 0f) {
+                scope.launch { offsetX.animateTo(0f, spring(0.75f, 650f)) }
+              }
+            }
           }
           .clickable(onClick = onClick)
           .padding(horizontal = 13.dp, vertical = 11.dp),
