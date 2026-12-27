@@ -52,6 +52,7 @@ enum class DockSurface(val label: String) {
 
 @Serializable
 enum class GlassFinish(val label: String) {
+  BUBBLE("Bubble"),
   CRYSTAL("Crystal"),
   FROSTED("Frosted"),
   SMOKED("Smoked"),
@@ -118,7 +119,7 @@ data class StudioSettings(
   val clockStyle: ClockStyle = ClockStyle.NDOT,
   val accent: AccentPreset = AccentPreset.CORAL,
   val dockSurface: DockSurface = DockSurface.LIQUID_GLASS,
-  val glassFinish: GlassFinish = GlassFinish.CRYSTAL,
+  val glassFinish: GlassFinish = GlassFinish.BUBBLE,
   val iconLook: IconLook = IconLook.COLOR,
   val iconShape: IconShapeStyle = IconShapeStyle.SQUIRCLE,
   val motion: MotionProfile = MotionProfile.FLUID_SPRING,

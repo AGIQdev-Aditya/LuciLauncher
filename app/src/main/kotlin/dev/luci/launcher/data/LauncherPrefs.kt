@@ -38,19 +38,29 @@ class LauncherPrefs(context: Context) {
     val decoded =
       runCatching { json.decodeFromString<StudioSettings>(raw) }
         .getOrElse { defaultSettings() }
-    if (!prefs.getBoolean(KEY_V13_CONCISE_HOME, false)) {
-      val upgraded =
-        decoded.copy(
-          homeWidgetStyle = HomeWidgetStyle.MINIMAL,
-          backdrop = BackdropStyle.PRISM,
-        )
+    var current =
+      if (!prefs.getBoolean(KEY_V13_CONCISE_HOME, false)) {
+        val upgraded =
+          decoded.copy(
+            homeWidgetStyle = HomeWidgetStyle.MINIMAL,
+            backdrop = BackdropStyle.PRISM,
+          )
+        prefs.edit()
+          .putString(KEY_SETTINGS, json.encodeToString(upgraded))
+          .putBoolean(KEY_V13_CONCISE_HOME, true)
+          .apply()
+        upgraded
+      } else {
+        decoded
+      }
+    if (!prefs.getBoolean(KEY_V14_BUBBLE_GLASS, false)) {
+      current = current.copy(glassFinish = GlassFinish.BUBBLE)
       prefs.edit()
-        .putString(KEY_SETTINGS, json.encodeToString(upgraded))
-        .putBoolean(KEY_V13_CONCISE_HOME, true)
+        .putString(KEY_SETTINGS, json.encodeToString(current))
+        .putBoolean(KEY_V14_BUBBLE_GLASS, true)
         .apply()
-      return upgraded
     }
-    return decoded
+    return current
   }
 
   private fun defaultSettings(): StudioSettings =
@@ -183,5 +193,6 @@ class LauncherPrefs(context: Context) {
     private const val KEY_SETTINGS = "studio_settings_v2_json"
     private const val KEY_SEEDED = "v2_seeded_once"
     private const val KEY_V13_CONCISE_HOME = "v13_concise_home_migrated"
+    private const val KEY_V14_BUBBLE_GLASS = "v14_bubble_glass_migrated"
   }
 }
