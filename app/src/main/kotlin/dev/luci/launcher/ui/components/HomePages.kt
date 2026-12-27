@@ -46,7 +46,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -260,10 +263,13 @@ fun CenterHomePage(
   accentColor: Color,
   backdrop: Backdrop,
   triggerReveal: Int,
+  editMode: Boolean = false,
   onClockTap: () -> Unit,
   onGlanceTap: () -> Unit,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
+  onMoveHomeApp: (AppEntry, Int) -> Unit = { _, _ -> },
+  onRemoveHomeApp: (AppEntry) -> Unit = {},
   onOpenFolder: (HomeFolder) -> Unit,
   onOpenNoteEditor: () -> Unit,
   onOpenLeftPanel: () -> Unit,
@@ -346,7 +352,8 @@ fun CenterHomePage(
         ) {
           homeApps.chunked(4).forEach { rowApps ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              rowApps.forEach { app ->
+              rowApps.forEachIndexed { colIdx, app ->
+                val globalIdx = homeApps.indexOf(app)
                 HomeGridAppTile(
                   entry = app,
                   badgeCount = badgeCounts[app.packageName] ?: 0,
@@ -354,6 +361,12 @@ fun CenterHomePage(
                   appRepo = appRepo,
                   accentColor = accentColor,
                   backdrop = backdrop,
+                  editMode = editMode,
+                  canMoveLeft = globalIdx > 0,
+                  canMoveRight = globalIdx in 0 until homeApps.lastIndex,
+                  onMoveLeft = { onMoveHomeApp(app, -1) },
+                  onMoveRight = { onMoveHomeApp(app, 1) },
+                  onRemove = { onRemoveHomeApp(app) },
                   onLaunch = onLaunchApp,
                   onLongPress = { onLongPressApp(app) },
                   modifier = Modifier.weight(1f),
@@ -650,6 +663,12 @@ private fun HomeGridAppTile(
   appRepo: AppRepository,
   accentColor: Color,
   backdrop: Backdrop,
+  editMode: Boolean = false,
+  canMoveLeft: Boolean = false,
+  canMoveRight: Boolean = false,
+  onMoveLeft: () -> Unit = {},
+  onMoveRight: () -> Unit = {},
+  onRemove: () -> Unit = {},
   onLaunch: (AppEntry, View, Rect) -> Unit,
   onLongPress: () -> Unit,
   modifier: Modifier = Modifier,
@@ -671,32 +690,75 @@ private fun HomeGridAppTile(
         .luciPress(
           motion = settings.motion,
           hapticsEnabled = settings.haptics,
-          onClick = { onLaunch(entry, view, bounds) },
+          onClick = { if (!editMode) onLaunch(entry, view, bounds) },
           onLongClick = onLongPress,
         ),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    AppIconView(
-      app = entry,
-      appRepo = appRepo,
-      iconLook = settings.iconLook,
-      iconShape = settings.iconShape,
-      accentColor = accentColor,
-      badgeCount = badgeCount,
-      size = 54.dp,
-      backdrop = backdrop,
-      glassFinish = settings.glassFinish,
-    )
+    Box(contentAlignment = Alignment.TopEnd) {
+      AppIconView(
+        app = entry,
+        appRepo = appRepo,
+        iconLook = settings.iconLook,
+        iconShape = settings.iconShape,
+        accentColor = accentColor,
+        badgeCount = if (editMode) 0 else badgeCount,
+        size = 54.dp,
+        backdrop = backdrop,
+        glassFinish = settings.glassFinish,
+        modifier = if (editMode) Modifier.border(1.3.dp, accentColor.copy(alpha = 0.85f), settings.iconShape.toComposeShape()) else Modifier,
+      )
+      if (editMode) {
+        Box(
+          modifier =
+            Modifier.size(19.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFE11D48))
+              .clickable(onClick = onRemove),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(Icons.Rounded.Close, "Unpin", tint = Color.White, modifier = Modifier.size(12.dp))
+        }
+      }
+    }
     Spacer(Modifier.height(5.dp))
-    Text(
-      text = entry.label,
-      color = Color.White.copy(alpha = 0.94f),
-      fontSize = 11.5.sp,
-      fontWeight = FontWeight.Medium,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      textAlign = TextAlign.Center,
-    )
+    if (editMode) {
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+          Icons.Rounded.ChevronLeft,
+          contentDescription = "Move left",
+          tint = if (canMoveLeft) Color.White else Color.White.copy(alpha = 0.25f),
+          modifier =
+            Modifier.size(22.dp)
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = if (canMoveLeft) 0.18f else 0.05f))
+              .clickable(enabled = canMoveLeft, onClick = onMoveLeft),
+        )
+        Icon(
+          Icons.Rounded.ChevronRight,
+          contentDescription = "Move right",
+          tint = if (canMoveRight) Color.White else Color.White.copy(alpha = 0.25f),
+          modifier =
+            Modifier.size(22.dp)
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = if (canMoveRight) 0.18f else 0.05f))
+              .clickable(enabled = canMoveRight, onClick = onMoveRight),
+        )
+      }
+    } else {
+      Text(
+        text = entry.label,
+        color = Color.White.copy(alpha = 0.94f),
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }
 
@@ -1028,8 +1090,9 @@ fun SmartDashboardLeftPage(
       }
     }
 
-    // 2. Liquid Glass Swipeable Notification Feed
+    // 2. Liquid Glass Swipeable Notification Feed (2 crisp unclipped cards at rest, expandable to all)
     val clearableCount = remember(notifications) { notifications.count { !it.isOngoing } }
+    var showAllNotifs by remember { mutableStateOf(false) }
     Column(
       modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1054,6 +1117,20 @@ fun SmartDashboardLeftPage(
           }
         }
         Spacer(Modifier.weight(1f))
+        if (notifEnabled && notifications.size > 2) {
+          Text(
+            text = if (showAllNotifs) "Less" else "All (${notifications.size})",
+            color = accentColor,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier =
+              Modifier.padding(end = 8.dp)
+                .clip(CircleShape)
+                .background(Color(0x70060C18))
+                .clickable { showAllNotifs = !showAllNotifs }
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+          )
+        }
         if (!notifEnabled) {
           Text(
             "Enable",
@@ -1119,7 +1196,8 @@ fun SmartDashboardLeftPage(
           Text("All caught up — zero unread notifications.", color = Color.White.copy(alpha = 0.68f), fontSize = 12.5.sp)
         }
       } else {
-        notifications.take(8).forEach { n ->
+        val visibleNotifs = if (showAllNotifs) notifications.take(8) else notifications.take(2)
+        visibleNotifs.forEach { n ->
           key(n.key) {
             SwipeableLiquidNotificationCard(
               item = n,
@@ -1245,6 +1323,7 @@ private fun SwipeableLiquidNotificationCard(
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false)
               var totalDx = 0f
+              var totalDy = 0f
               var draggingRight = false
               while (true) {
                 val event = awaitPointerEvent()
@@ -1271,14 +1350,15 @@ private fun SwipeableLiquidNotificationCard(
                 val dy = change.positionChange().y
                 if (!draggingRight) {
                   totalDx += dx
-                  if (abs(dy) > slop && abs(dy) > abs(totalDx)) {
+                  totalDy += dy
+                  if (abs(totalDy) > slop && abs(totalDy) > abs(totalDx)) {
                     break
                   }
                   if (totalDx < -slop) {
                     // Leave left swipes unconsumed so HorizontalPager returns smoothly to Home
                     break
                   }
-                  if (totalDx > slop) {
+                  if (totalDx > slop * 1.4f && totalDx > abs(totalDy) * 1.4f) {
                     draggingRight = true
                   }
                 }

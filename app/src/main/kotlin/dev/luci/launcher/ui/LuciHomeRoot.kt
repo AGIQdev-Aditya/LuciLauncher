@@ -20,10 +20,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +42,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +56,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,7 +68,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -80,8 +93,12 @@ import dev.luci.launcher.data.LauncherPrefs
 import dev.luci.launcher.data.RecentAppsTracker
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.BackdropStyle
+import dev.luci.launcher.model.ClockStyle
+import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HostedWidgetMeta
+import dev.luci.launcher.model.IconLook
+import dev.luci.launcher.model.IconShapeStyle
 import dev.luci.launcher.model.MotionProfile
 import dev.luci.launcher.model.SwipeDownAction
 import dev.luci.launcher.service.LuciAccessibilityService
@@ -94,10 +111,12 @@ import dev.luci.launcher.ui.components.DynamicPill
 import dev.luci.launcher.ui.components.EditNoteDialog
 import dev.luci.launcher.ui.components.FocusAndWidgetsRightPage
 import dev.luci.launcher.ui.components.GlassDockAndSearch
+import dev.luci.launcher.ui.components.GlassRole
 import dev.luci.launcher.ui.components.OneUiFolderOverlay
 import dev.luci.launcher.ui.components.QuickToolsSheet
 import dev.luci.launcher.ui.components.RecentSwitcherOverlay
 import dev.luci.launcher.ui.components.SmartDashboardLeftPage
+import dev.luci.launcher.ui.components.luciGlass
 import dev.luci.launcher.ui.drawer.AppDrawerSheet
 import dev.luci.launcher.ui.studio.LuciStudioSheet
 import dev.luci.launcher.widget.LuciWidgetManager
@@ -153,6 +172,7 @@ fun LuciHomeRoot(
   val drawerProgress = remember { Animatable(0f) }
 
   var studioOpen by remember { mutableStateOf(false) }
+  var homeEditMode by remember { mutableStateOf(false) }
   var quickToolsOpen by remember { mutableStateOf(false) }
   var dockPickerSlot by remember { mutableIntStateOf(-1) }
   var contextApp by remember { mutableStateOf<AppEntry?>(null) }
@@ -321,6 +341,7 @@ fun LuciHomeRoot(
     if (homeTrigger > 0) {
       closeDrawer()
       studioOpen = false
+      homeEditMode = false
       quickToolsOpen = false
       dockPickerSlot = -1
       contextApp = null
@@ -385,6 +406,7 @@ fun LuciHomeRoot(
       dockPickerSlot >= 0 -> dockPickerSlot = -1
       widgetPickerPage >= 0 -> widgetPickerPage = -1
       quickToolsOpen -> quickToolsOpen = false
+      homeEditMode -> homeEditMode = false
       studioOpen -> studioOpen = false
       isDrawerVisible -> closeDrawer()
       pagerState.currentPage != 1 -> scope.launch { pagerState.animateScrollToPage(1) }
@@ -433,6 +455,7 @@ fun LuciHomeRoot(
     )
 
     // Interactive 1:1 Home Surface — zero recomposition during finger drag!
+    var lastTapMs by remember { mutableLongStateOf(0L) }
     Box(
       modifier =
         Modifier.fillMaxSize()
@@ -443,15 +466,52 @@ fun LuciHomeRoot(
             scaleY = scale
             alpha = (1f - p * 0.72f).coerceIn(0.15f, 1f)
           }
-          .pointerInput(Unit) {
-            detectTapGestures(
-              onDoubleTap = {
-                if (!LuciAccessibilityService.lockScreen()) {
-                  Toast.makeText(context, "Enable Luci Accessibility in Studio for double-tap lock", Toast.LENGTH_SHORT).show()
+          .pointerInput(homeEditMode, settings.haptics) {
+            val slop = viewConfiguration.touchSlop
+            val holdTimeoutMs = viewConfiguration.longPressTimeoutMillis + 60L
+            val doubleTapMs = viewConfiguration.doubleTapTimeoutMillis
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false)
+              var moved = false
+              var triggeredLong = false
+              val downTime = System.currentTimeMillis()
+              while (true) {
+                val elapsed = System.currentTimeMillis() - downTime
+                val remaining = (holdTimeoutMs - elapsed).coerceAtLeast(1L)
+                val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                if (event == null) {
+                  // Held past extended longPressTimeout + 60ms without moving -> toggle Home Edit Mode
+                  if (!moved) {
+                    triggeredLong = true
+                    if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    homeEditMode = !homeEditMode
+                  }
+                  break
                 }
-              },
-              onLongPress = { studioOpen = true },
-            )
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                val delta = change.position - down.position
+                if (abs(delta.x) > slop || abs(delta.y) > slop) {
+                  moved = true
+                  break
+                }
+                if (!change.pressed) {
+                  if (!moved && !triggeredLong) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTapMs <= doubleTapMs) {
+                      lastTapMs = 0L
+                      if (!homeEditMode) {
+                        if (!LuciAccessibilityService.lockScreen()) {
+                          Toast.makeText(context, "Enable Luci Accessibility in Settings for double-tap lock", Toast.LENGTH_SHORT).show()
+                        }
+                      }
+                    } else {
+                      lastTapMs = now
+                    }
+                  }
+                  break
+                }
+              }
+            }
           }
           .statusBarsPadding()
           .navigationBarsPadding()
@@ -475,9 +535,10 @@ fun LuciHomeRoot(
 
         Spacer(Modifier.height(10.dp))
 
-        // 2. 3-Page Flagship Home Pager (leaves clean blank breathing room above Dock)
+        // 2. 3-Page Flagship Home Pager (pre-renders neighbors for instant left/right swipe!)
         HorizontalPager(
           state = pagerState,
+          beyondViewportPageCount = 1,
           modifier =
             Modifier.weight(1f)
               .fillMaxWidth()
@@ -590,6 +651,7 @@ fun LuciHomeRoot(
                 accentColor = accentColor,
                 backdrop = backdrop,
                 triggerReveal = revealCounter,
+                editMode = homeEditMode,
                 onClockTap = { executeAction("alarms") },
                 onGlanceTap = {
                   if (vitals.nextEventTitle != null) executeAction("calendar")
@@ -602,6 +664,8 @@ fun LuciHomeRoot(
                   }
                 },
                 onLongPressApp = { entry -> contextApp = entry },
+                onMoveHomeApp = { entry, delta -> prefs.moveHomePin(entry.componentKey, delta) },
+                onRemoveHomeApp = { entry -> prefs.toggleHomePin(entry.componentKey) },
                 onOpenFolder = { folder -> openFolder = folder },
                 onOpenNoteEditor = { editingNote = true },
                 onOpenLeftPanel = { scope.launch { pagerState.animateScrollToPage(0) } },
@@ -671,7 +735,135 @@ fun LuciHomeRoot(
           modifier = Modifier.padding(bottom = 10.dp),
         )
 
-        // 4. Dock + Universal Search (swipe up = Drawer, swipe left/right = Quick Switch Recent Apps!)
+        // 4. Home Customize Tray (when Long-Press Edit Mode active) OR Normal Dock + Search
+        if (homeEditMode) {
+          val panelShape = RoundedCornerShape(26.dp)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .luciGlass(backdrop = backdrop, shape = panelShape, finish = GlassFinish.CRYSTAL, role = GlassRole.OVERLAY)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+              Column(Modifier.weight(1f)) {
+                Text("Customize Home", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+                Text("Use < > on apps to move · Tap chips below to style", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+              }
+              Text(
+                text = "Settings",
+                color = accentColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier =
+                  Modifier.clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable {
+                      homeEditMode = false
+                      studioOpen = true
+                    }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+              )
+              Spacer(Modifier.width(6.dp))
+              Text(
+                text = "Done",
+                color = Color(0xFF0A1424),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier =
+                  Modifier.clip(CircleShape)
+                    .background(accentColor)
+                    .clickable { homeEditMode = false }
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              GlassFinish.entries.forEach { finish ->
+                val selected = settings.glassFinish == finish
+                Text(
+                  text = finish.label,
+                  color = if (selected) Color(0xFF0A1424) else Color.White,
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(if (selected) accentColor else Color.White.copy(alpha = 0.12f))
+                      .clickable { prefs.setGlassFinish(finish) }
+                      .padding(horizontal = 11.dp, vertical = 6.dp),
+                )
+              }
+              IconLook.entries.forEach { look ->
+                val selected = settings.iconLook == look
+                Text(
+                  text = look.label,
+                  color = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.88f),
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(if (selected) accentColor.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.08f))
+                      .clickable { prefs.setIconLook(look) }
+                      .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(7.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              IconShapeStyle.entries.forEach { shape ->
+                val selected = settings.iconShape == shape
+                Text(
+                  text = shape.label,
+                  color = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.88f),
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(if (selected) accentColor else Color.White.copy(alpha = 0.09f))
+                      .clickable { prefs.setIconShape(shape) }
+                      .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+              ClockStyle.entries.forEach { clk ->
+                val selected = settings.clockStyle == clk
+                Text(
+                  text = clk.label,
+                  color = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.88f),
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(if (selected) accentColor else Color.White.copy(alpha = 0.09f))
+                      .clickable { prefs.setClockStyle(clk) }
+                      .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+              BackdropStyle.entries.forEach { bg ->
+                val selected = settings.backdrop == bg
+                Text(
+                  text = bg.label,
+                  color = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.88f),
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.Medium,
+                  modifier =
+                    Modifier.clip(CircleShape)
+                      .background(if (selected) accentColor else Color.White.copy(alpha = 0.09f))
+                      .clickable { prefs.setBackdrop(bg) }
+                      .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+            }
+          }
+        } else {
+        // Normal Dock + Universal Search (swipe up = Drawer, swipe left/right = Quick Switch Recent Apps!)
         val dockTracker = remember { VelocityTracker() }
         var dockDragging = remember { false }
         GlassDockAndSearch(
@@ -761,6 +953,7 @@ fun LuciHomeRoot(
               )
             },
         )
+        }
       }
     }
 

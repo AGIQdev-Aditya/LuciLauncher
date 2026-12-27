@@ -121,6 +121,17 @@ class LauncherPrefs(context: Context) {
     current.copy(homePinnedKeys = list)
   }
 
+  fun moveHomePin(componentKey: String, delta: Int) = update { current ->
+    val list = current.homePinnedKeys.toMutableList()
+    val idx = list.indexOf(componentKey)
+    if (idx < 0) return@update current
+    val target = (idx + delta).coerceIn(0, list.lastIndex)
+    if (target == idx) return@update current
+    val item = list.removeAt(idx)
+    list.add(target, item)
+    current.copy(homePinnedKeys = list)
+  }
+
   fun seedInitialHomeAndFoldersIfNeeded(
     suggestedHomeKeys: List<String>,
     suggestedFolders: Map<String, List<String>>,

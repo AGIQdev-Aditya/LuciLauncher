@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
@@ -236,26 +237,12 @@ fun LuciStudioSheet(
 
     Spacer(Modifier.height(10.dp))
 
-    // Lower Frosted Content Plateau
+    // Clean Single-Layer Content Area (eliminates nested quadruple glass borders!)
     Box(
       modifier =
         Modifier.weight(1f)
           .fillMaxWidth()
-          .luciLiquidGlass(
-            backdrop = backdrop,
-            shape = plateauShape,
-            tintColor = Color(0x22FFFFFF),
-            useBubbleDome = false,
-            blurRadius = 30.dp,
-            refractionHeight = 14.dp,
-            refractionAmount = 22.dp,
-            chromaticAberration = true,
-            highlightWidth = 0.65.dp,
-            highlightAlpha = 0.50f,
-            shadowRadius = 16.dp,
-            shadowAlpha = 0.16f,
-          )
-          .clip(plateauShape)
+          .padding(top = 8.dp)
     ) {
       AnimatedContent(
         targetState = StudioTab.entries[activeTab],
@@ -335,30 +322,69 @@ private fun AppearanceTabBody(
   onSyncSystemWallpaper: () -> Unit,
 ) {
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     GlassSettingGroupCard(backdrop = backdrop, title = "LIQUID GLASS & BACKDROP", accentColor = accentColor) {
       SegmentedStudioRow(
-        title = "Glass Finish (Bubble = 2D Lens · Crystal = Drawer Frost)",
+        title = "Glass Finish",
+        badge = if (settings.glassFinish == GlassFinish.BUBBLE) "2D Bubble" else settings.glassFinish.label,
         options = GlassFinish.entries.map { it.label },
         selectedIndex = GlassFinish.entries.indexOf(settings.glassFinish),
         accentColor = accentColor,
         settings = settings,
         onSelect = { prefs.setGlassFinish(GlassFinish.entries[it]) },
       )
-      SegmentedStudioRow(
-        title = "Backdrop Wallpaper",
-        options = BackdropStyle.entries.map { it.label },
-        selectedIndex = BackdropStyle.entries.indexOf(settings.backdrop),
-        accentColor = accentColor,
-        settings = settings,
-        onSelect = { prefs.setBackdrop(BackdropStyle.entries[it]) },
-      )
+
+      Text("Backdrop Style", color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+      Spacer(Modifier.height(8.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        BackdropStyle.entries.forEach { style ->
+          val active = style == settings.backdrop
+          val swatchColors =
+            when (style) {
+              BackdropStyle.PRISM -> listOf(Color(0xFF4F46E5), Color(0xFFEC4899), Color(0xFFF59E0B))
+              BackdropStyle.DUSK -> listOf(Color(0xFF1E3A5F), Color(0xFFFF6B45))
+              BackdropStyle.ORBIT -> listOf(Color(0xFF1F1C36), Color(0xFF8ACAFF))
+              BackdropStyle.DOT_FIELD -> listOf(Color(0xFF111318), Color(0xFF6EE7B7))
+              BackdropStyle.PHONE -> listOf(Color(0xFF334155), Color(0xFF94A3B8))
+            }
+          Column(
+            modifier =
+              Modifier.width(74.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (active) accentColor.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
+                .border(if (active) 1.5.dp else 0.7.dp, if (active) accentColor else Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                .clickable { prefs.setBackdrop(style) }
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Box(
+              modifier =
+                Modifier.size(34.dp)
+                  .clip(CircleShape)
+                  .background(androidx.compose.ui.graphics.Brush.linearGradient(swatchColors))
+                  .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(
+              text = style.label,
+              color = Color.White,
+              fontSize = 11.sp,
+              fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+      Spacer(Modifier.height(12.dp))
       StudioActionCard(
         icon = Icons.Rounded.Wallpaper,
-        title = "Sync Backdrop to System Wallpaper",
-        subtitle = "Matches Recents overview & Lock screen to Luci’s Prism/Dusk art instead of Vivo’s default wallpaper",
+        title = "Sync Wallpaper to System",
+        subtitle = "Fixes Recents & Lock screen showing Vivo’s default wallpaper",
         badgeText = "Sync Now",
         accentColor = accentColor,
         backdrop = backdrop,
@@ -368,7 +394,7 @@ private fun AppearanceTabBody(
 
     GlassSettingGroupCard(backdrop = backdrop, title = "CLOCK & ACCENT COLOR", accentColor = accentColor) {
       SegmentedStudioRow(
-        title = "Home Clock Typography",
+        title = "Clock Typography",
         options = ClockStyle.entries.map { it.label },
         selectedIndex = ClockStyle.entries.indexOf(settings.clockStyle),
         accentColor = accentColor,
@@ -410,8 +436,8 @@ private fun HomeAndIconsTabBody(
   backdrop: Backdrop,
 ) {
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     GlassSettingGroupCard(backdrop = backdrop, title = "HOME & DOCK ARCHITECTURE", accentColor = accentColor) {
       SegmentedStudioRow(
@@ -423,7 +449,8 @@ private fun HomeAndIconsTabBody(
         onSelect = { prefs.setHomeLayout(HomeLayoutMode.entries[it]) },
       )
       SegmentedStudioRow(
-        title = "Center Home Mode (Clean moves Bento & Folders to Right page)",
+        title = "Center Home Mode",
+        badge = if (settings.homeWidgetStyle == HomeWidgetStyle.MINIMAL) "Clean" else settings.homeWidgetStyle.label,
         options = HomeWidgetStyle.entries.map { it.label },
         selectedIndex = HomeWidgetStyle.entries.indexOf(settings.homeWidgetStyle),
         accentColor = accentColor,
@@ -479,7 +506,7 @@ private fun FoldersAndAppsTabBody(
   var appSearch by remember { mutableStateOf("") }
 
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -938,9 +965,15 @@ private fun SegmentedStudioRow(
   selectedIndex: Int,
   accentColor: Color,
   settings: StudioSettings,
+  badge: String? = null,
   onSelect: (Int) -> Unit,
 ) {
-  Text(title, color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+  Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Text(title, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+    if (badge != null) {
+      Text(badge, color = accentColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+  }
   Row(
     modifier =
       Modifier.fillMaxWidth()
