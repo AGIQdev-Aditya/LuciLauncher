@@ -129,6 +129,7 @@ data class StudioSettings(
   val swipeDownAction: SwipeDownAction = SwipeDownAction.SPLIT_SHADE,
   val dockPins: Map<Int, String> = emptyMap(),
   val homePinnedKeys: List<String> = emptyList(),
+  val homePinnedSlots: Map<Int, String> = emptyMap(),
   val hiddenKeys: Set<String> = emptySet(),
   val quickFolders: List<HomeFolder> = emptyList(),
   val hostedWidgets: List<HostedWidgetMeta> = emptyList(),

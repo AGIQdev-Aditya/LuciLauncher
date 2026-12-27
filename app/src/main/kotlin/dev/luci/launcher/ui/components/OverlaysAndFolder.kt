@@ -289,7 +289,7 @@ fun AppContextSheet(
       value = appRepo.queryShortcuts(entry.packageName, entry.userHandle)
     }
   var showPinMenu by remember { mutableStateOf(false) }
-  val isOnHome = entry.componentKey in settings.homePinnedKeys
+  val isOnHome = settings.homePinnedSlots.containsValue(entry.componentKey) || entry.componentKey in settings.homePinnedKeys
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -327,7 +327,7 @@ fun AppContextSheet(
 
       Spacer(Modifier.height(12.dp))
       ContextActionRow(
-        title = if (isOnHome) "Remove from Home Grid" else "Pin to Home Grid",
+        title = if (isOnHome) "Remove from Home Screen" else "Add to Home Screen",
         icon = Icons.Rounded.Home,
         tint = accentColor,
         onClick = {

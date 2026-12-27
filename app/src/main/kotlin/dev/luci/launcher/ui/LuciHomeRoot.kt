@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -64,16 +65,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -104,6 +112,7 @@ import dev.luci.launcher.model.SwipeDownAction
 import dev.luci.launcher.service.LuciAccessibilityService
 import dev.luci.launcher.service.LuciNotificationService
 import dev.luci.launcher.ui.components.AppContextSheet
+import dev.luci.launcher.ui.components.AppIconView
 import dev.luci.launcher.ui.components.BackdropArt
 import dev.luci.launcher.ui.components.CenterHomePage
 import dev.luci.launcher.ui.components.DockPickerSheet
@@ -173,6 +182,21 @@ fun LuciHomeRoot(
 
   var studioOpen by remember { mutableStateOf(false) }
   var homeEditMode by remember { mutableStateOf(false) }
+  var activeDrag by remember { mutableStateOf<ActiveAppDrag?>(null) }
+  var homeGridBounds by remember { mutableStateOf<ComposeRect?>(null) }
+  var removePillBounds by remember { mutableStateOf<ComposeRect?>(null) }
+  val isOverRemovePill =
+    remember(activeDrag, removePillBounds) {
+      val drag = activeDrag ?: return@remember false
+      val pill = removePillBounds ?: return@remember false
+      ComposeRect(pill.left - 24f, pill.top - 24f, pill.right + 24f, pill.bottom + 24f).contains(drag.pointerPos)
+    }
+  val hoveredSlot =
+    remember(activeDrag, homeGridBounds, isOverRemovePill) {
+      val drag = activeDrag
+      if (drag == null || isOverRemovePill) null
+      else computeGridSlot(drag.pointerPos, homeGridBounds, allowSoftVerticalSnap = drag.fromSlot == null)
+    }
   var quickToolsOpen by remember { mutableStateOf(false) }
   var dockPickerSlot by remember { mutableIntStateOf(-1) }
   var contextApp by remember { mutableStateOf<AppEntry?>(null) }
@@ -481,7 +505,7 @@ fun LuciHomeRoot(
                 val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
                 if (event == null) {
                   // Held past extended longPressTimeout + 60ms without moving -> toggle Home Edit Mode
-                  if (!moved) {
+                  if (!moved && activeDrag == null && contextApp == null && !studioOpen && openFolder == null && drawerProgress.value < 0.05f) {
                     triggeredLong = true
                     if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     homeEditMode = !homeEditMode
@@ -535,18 +559,12 @@ fun LuciHomeRoot(
 
         Spacer(Modifier.height(10.dp))
 
-        // 2. 3-Page Flagship Home Pager (pre-renders neighbors for instant left/right swipe!)
-        HorizontalPager(
-          state = pagerState,
-          beyondViewportPageCount = 1,
+        // 2. 3-Page Flagship Home Pager (full-height right down to Dock so bottom gap & dots always swipe!)
+        Box(
           modifier =
             Modifier.weight(1f)
               .fillMaxWidth()
-              .padding(bottom = 26.dp)
-              .pointerInput(pagerState.currentPage, settings.homeLayout, settings.swipeDownAction) {
-                if (pagerState.currentPage != 1 || settings.homeLayout != dev.luci.launcher.model.HomeLayoutMode.HYBRID) {
-                  return@pointerInput
-                }
+              .pointerInput(settings.swipeDownAction) {
                 val tracker = VelocityTracker()
                 var draggingDrawer = false
                 var swipeDownDone = false
@@ -561,6 +579,11 @@ fun LuciHomeRoot(
                     startX = offset.x
                   },
                   onVerticalDrag = { change, dragAmount ->
+                    if (activeDrag != null) {
+                      draggingDrawer = false
+                      swipeDownDone = true
+                      return@detectVerticalDragGestures
+                    }
                     tracker.addPosition(change.uptimeMillis, change.position)
                     totalDy += dragAmount
                     if (totalDy < -18f || draggingDrawer) {
@@ -568,7 +591,7 @@ fun LuciHomeRoot(
                       change.consume()
                       val next = (drawerProgress.value - (dragAmount / (screenHeightPx * 0.72f))).coerceIn(0f, 1f)
                       scope.launch { drawerProgress.snapTo(next) }
-                    } else if (totalDy > 82f && !swipeDownDone) {
+                    } else if (totalDy > 72f && !swipeDownDone) {
                       swipeDownDone = true
                       if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                       val isLeft = startX < size.width * 0.5f
@@ -589,6 +612,7 @@ fun LuciHomeRoot(
                           "Enable Luci Accessibility once for Notifications & Control Center gestures",
                           Toast.LENGTH_SHORT,
                         ).show()
+                        executeAction("accessibility")
                       }
                     }
                   },
@@ -604,7 +628,12 @@ fun LuciHomeRoot(
                   },
                 )
               },
-        ) { page ->
+        ) {
+          HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxSize(),
+          ) { page ->
           when (page) {
             0 ->
               SmartDashboardLeftPage(
@@ -651,7 +680,39 @@ fun LuciHomeRoot(
                 accentColor = accentColor,
                 backdrop = backdrop,
                 triggerReveal = revealCounter,
-                editMode = homeEditMode,
+                draggingComponentKey = activeDrag?.entry?.componentKey,
+                hoveredSlot = hoveredSlot,
+                onHomeGridBounds = { rect -> homeGridBounds = rect },
+                onStartHomeDrag = { entry, fromSlot, pos ->
+                  if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  homeEditMode = false
+                  activeDrag = ActiveAppDrag(entry = entry, fromSlot = fromSlot, pointerPos = pos)
+                },
+                onHomeDragMove = { pos ->
+                  activeDrag = activeDrag?.copy(pointerPos = pos)
+                },
+                onHomeDragEnd = { pos ->
+                  val drag = activeDrag
+                  activeDrag = null
+                  if (drag != null) {
+                    val overRemove =
+                      removePillBounds?.let { pill ->
+                        ComposeRect(pill.left - 24f, pill.top - 24f, pill.right + 24f, pill.bottom + 24f).contains(pos)
+                      } == true
+                    if (overRemove) {
+                      if (drag.fromSlot != null) {
+                        prefs.removeHomeApp(drag.entry.componentKey)
+                        Toast.makeText(context, "Removed ${drag.entry.label} from Home", Toast.LENGTH_SHORT).show()
+                      }
+                    } else {
+                      val slot = computeGridSlot(pos, homeGridBounds, allowSoftVerticalSnap = true)
+                      if (slot != null) {
+                        prefs.placeHomeAppAtSlot(drag.entry.componentKey, slot)
+                      }
+                    }
+                  }
+                },
+                onHomeDragCancel = { activeDrag = null },
                 onClockTap = { executeAction("alarms") },
                 onGlanceTap = {
                   if (vitals.nextEventTitle != null) executeAction("calendar")
@@ -664,8 +725,6 @@ fun LuciHomeRoot(
                   }
                 },
                 onLongPressApp = { entry -> contextApp = entry },
-                onMoveHomeApp = { entry, delta -> prefs.moveHomePin(entry.componentKey, delta) },
-                onRemoveHomeApp = { entry -> prefs.toggleHomePin(entry.componentKey) },
                 onOpenFolder = { folder -> openFolder = folder },
                 onOpenNoteEditor = { editingNote = true },
                 onOpenLeftPanel = { scope.launch { pagerState.animateScrollToPage(0) } },
@@ -701,23 +760,24 @@ fun LuciHomeRoot(
                 },
               )
           }
-        }
+          }
 
-        // Crisp 3-Page Dots Indicator
-        Row(
-          modifier = Modifier.padding(vertical = 8.dp),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          repeat(3) { idx ->
-            val active = pagerState.currentPage == idx
-            Box(
-              modifier =
-                Modifier.height(5.dp)
-                  .width(if (active) 18.dp else 5.dp)
-                  .clip(CircleShape)
-                  .background(if (active) accentColor else Color.White.copy(alpha = 0.28f))
-            )
+          // Crisp 3-Page Dots Indicator overlaid at bottom edge of Pager so every touch stays swipeable
+          Row(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            repeat(3) { idx ->
+              val active = pagerState.currentPage == idx
+              Box(
+                modifier =
+                  Modifier.height(5.dp)
+                    .width(if (active) 18.dp else 5.dp)
+                    .clip(CircleShape)
+                    .background(if (active) accentColor else Color.White.copy(alpha = 0.28f))
+              )
+            }
           }
         }
 
@@ -748,7 +808,7 @@ fun LuciHomeRoot(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
               Column(Modifier.weight(1f)) {
                 Text("Customize Home", color = Color.White, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                Text("Use < > on apps to move · Tap chips below to style", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+                Text("Hold & drag any app on Home · Tap chips below to style", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
               }
               Text(
                 text = "Settings",
@@ -995,6 +1055,35 @@ fun LuciHomeRoot(
           }
         },
         onLongPressApp = { entry -> contextApp = entry },
+        onStartDrawerDrag = { entry, pos ->
+          if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          activeDrag = ActiveAppDrag(entry = entry, fromSlot = null, pointerPos = pos)
+          closeDrawer()
+          if (pagerState.currentPage != 1) {
+            scope.launch { pagerState.animateScrollToPage(1) }
+          }
+        },
+        onDrawerDragMove = { pos ->
+          activeDrag = activeDrag?.copy(pointerPos = pos)
+        },
+        onDrawerDragEnd = { pos ->
+          val drag = activeDrag
+          activeDrag = null
+          if (drag != null) {
+            val overRemove =
+              removePillBounds?.let { pill ->
+                ComposeRect(pill.left - 24f, pill.top - 24f, pill.right + 24f, pill.bottom + 24f).contains(pos)
+              } == true
+            if (!overRemove) {
+              val slot = computeGridSlot(pos, homeGridBounds, allowSoftVerticalSnap = true)
+              if (slot != null) {
+                prefs.placeHomeAppAtSlot(drag.entry.componentKey, slot)
+                Toast.makeText(context, "Added ${drag.entry.label} to Home", Toast.LENGTH_SHORT).show()
+              }
+            }
+          }
+        },
+        onDrawerDragCancel = { activeDrag = null },
         onExecuteCommand = executeAction,
         onToggleDrawerMode = { prefs.setDrawerMode(it) },
         onCopiedToast = { msg -> Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() },
@@ -1045,6 +1134,75 @@ fun LuciHomeRoot(
         onOpenGameCube = { executeAction("gamecube") },
         onDismiss = { studioOpen = false },
       )
+    }
+
+    val currentDrag = activeDrag
+    if (currentDrag != null) {
+      val pillShape = CircleShape
+      Box(
+        modifier =
+          Modifier.align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(top = 64.dp)
+            .zIndex(50f)
+            .onGloballyPositioned { coords -> removePillBounds = coords.boundsInRoot() }
+            .clip(pillShape)
+            .luciGlass(
+              backdrop = backdrop,
+              shape = pillShape,
+              finish = settings.glassFinish,
+              role = GlassRole.OVERLAY,
+            )
+            .background(
+              if (isOverRemovePill) Color(0xFFE53935).copy(alpha = 0.55f)
+              else Color.White.copy(alpha = 0.08f)
+            )
+            .border(
+              width = if (isOverRemovePill) 1.5.dp else 1.dp,
+              color = if (isOverRemovePill) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.32f),
+              shape = pillShape,
+            )
+            .padding(horizontal = 18.dp, vertical = 9.dp),
+      ) {
+        Text(
+          text = if (currentDrag.fromSlot != null) "Remove from Home" else "Drop here to Cancel",
+          color = Color.White,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+
+      Box(
+        modifier =
+          Modifier.zIndex(60f)
+            .offset {
+              val halfPx = 31.dp.roundToPx()
+              val liftPx = 42.dp.roundToPx()
+              IntOffset(
+                x = currentDrag.pointerPos.x.roundToInt() - halfPx,
+                y = currentDrag.pointerPos.y.roundToInt() - liftPx,
+              )
+            }
+            .graphicsLayer {
+              scaleX = 1.14f
+              scaleY = 1.14f
+              alpha = if (isOverRemovePill) 0.65f else 0.96f
+            },
+      ) {
+        AppIconView(
+          app = currentDrag.entry,
+          appRepo = appRepo,
+          iconLook = settings.iconLook,
+          iconShape = settings.iconShape,
+          accentColor = accentColor,
+          badgeCount = badgeCounts[currentDrag.entry.packageName] ?: 0,
+          size = 62.dp,
+          backdrop = backdrop,
+          glassFinish = settings.glassFinish,
+        )
+      }
+    } else if (removePillBounds != null) {
+      removePillBounds = null
     }
   }
 
@@ -1129,4 +1287,26 @@ fun LuciHomeRoot(
       onDismiss = { editingNote = false },
     )
   }
+}
+
+private data class ActiveAppDrag(
+  val entry: AppEntry,
+  val fromSlot: Int?,
+  val pointerPos: Offset,
+)
+
+private fun computeGridSlot(
+  pos: Offset,
+  rect: ComposeRect?,
+  allowSoftVerticalSnap: Boolean = false,
+): Int? {
+  if (rect == null || rect.width <= 1f || rect.height <= 1f) return null
+  val inX = pos.x in (rect.left - 36f)..(rect.right + 36f)
+  val inY =
+    if (allowSoftVerticalSnap) pos.y in (rect.top - 96f)..(rect.bottom + 140f)
+    else pos.y in (rect.top - 24f)..(rect.bottom + 48f)
+  if (!inX || !inY) return null
+  val col = (((pos.x - rect.left) / rect.width) * 4f).toInt().coerceIn(0, 3)
+  val row = (((pos.y - rect.top) / rect.height) * 5f).toInt().coerceIn(0, 4)
+  return row * 4 + col
 }

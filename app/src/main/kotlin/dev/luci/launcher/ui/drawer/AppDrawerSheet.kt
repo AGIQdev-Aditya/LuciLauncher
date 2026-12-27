@@ -80,6 +80,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -136,6 +137,10 @@ fun AppDrawerSheet(
   onLongPressApp: (AppEntry) -> Unit,
   onExecuteCommand: (String) -> Unit,
   onToggleDrawerMode: (DrawerMode) -> Unit,
+  onStartDrawerDrag: (AppEntry, Offset) -> Unit = { _, _ -> },
+  onDrawerDragMove: (Offset) -> Unit = {},
+  onDrawerDragEnd: (Offset) -> Unit = {},
+  onDrawerDragCancel: () -> Unit = {},
   onCopiedToast: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -535,6 +540,10 @@ fun AppDrawerSheet(
             backdrop = backdrop,
             onLaunchApp = onLaunchApp,
             onLongPressApp = onLongPressApp,
+            onStartDrag = onStartDrawerDrag,
+            onDragMove = onDrawerDragMove,
+            onDragEnd = onDrawerDragEnd,
+            onDragCancel = onDrawerDragCancel,
             modifier = Modifier.fillMaxSize(),
           )
         settings.defaultDrawerMode == DrawerMode.GRID_AZ ->
@@ -547,6 +556,10 @@ fun AppDrawerSheet(
             backdrop = backdrop,
             onLaunchApp = onLaunchApp,
             onLongPressApp = onLongPressApp,
+            onStartDrag = onStartDrawerDrag,
+            onDragMove = onDrawerDragMove,
+            onDragEnd = onDrawerDragEnd,
+            onDragCancel = onDrawerDragCancel,
             modifier = Modifier.fillMaxSize(),
           )
         else ->
@@ -609,6 +622,10 @@ private fun NiagaraWaveList(
   backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
+  onStartDrag: (AppEntry, Offset) -> Unit = { _, _ -> },
+  onDragMove: (Offset) -> Unit = {},
+  onDragEnd: (Offset) -> Unit = {},
+  onDragCancel: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val listState = rememberLazyListState()
@@ -673,6 +690,13 @@ private fun NiagaraWaveList(
 
           val view = LocalView.current
           val bounds = remember { Rect() }
+          var rowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+          var rowPressed by remember { mutableStateOf(false) }
+          val rowPressScale by animateFloatAsState(
+            targetValue = if (rowPressed) 0.96f else 1f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
+            label = "DrawerRowPress",
+          )
           val activeRowShape = RoundedCornerShape(18.dp)
 
           Row(
@@ -680,8 +704,8 @@ private fun NiagaraWaveList(
               Modifier.fillMaxWidth()
                 .offset(x = rowShift)
                 .graphicsLayer {
-                  scaleX = rowScale
-                  scaleY = rowScale
+                  scaleX = rowScale * rowPressScale
+                  scaleY = rowScale * rowPressScale
                 }
                 .then(
                   if (isActiveLetter) {
@@ -696,15 +720,81 @@ private fun NiagaraWaveList(
                   }
                 )
                 .onGloballyPositioned { coords ->
+                  rowCoords = coords
                   val pos = coords.positionInRoot()
                   bounds.set(pos.x.toInt(), pos.y.toInt(), pos.x.toInt() + coords.size.width, pos.y.toInt() + coords.size.height)
                 }
-                .luciPress(
-                  motion = settings.motion,
-                  hapticsEnabled = settings.haptics,
-                  onClick = { onLaunchApp(entry, view, bounds) },
-                  onLongClick = { onLongPressApp(entry) },
-                )
+                .pointerInput(entry.componentKey, settings.haptics) {
+                  val slop = viewConfiguration.touchSlop
+                  val holdMs = (viewConfiguration.longPressTimeoutMillis - 20L).coerceAtLeast(340L)
+                  awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    rowPressed = true
+                    var movedBeforeHold = false
+                    var holdTriggered = false
+                    var draggedOut = false
+                    var endedCleanly = false
+                    var holdAnchor = down.position
+                    val startAt = System.currentTimeMillis()
+                    try {
+                      while (true) {
+                        if (!holdTriggered) {
+                          val remaining = (holdMs - (System.currentTimeMillis() - startAt)).coerceAtLeast(1L)
+                          val ev = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                          if (ev == null) {
+                            if (!movedBeforeHold) {
+                              holdTriggered = true
+                              if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            continue
+                          }
+                          val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                          holdAnchor = ch.position
+                          val d = ch.position - down.position
+                          if (abs(d.x) > slop || abs(d.y) > slop) {
+                            movedBeforeHold = true
+                            rowPressed = false
+                            break
+                          }
+                          if (!ch.pressed) {
+                            rowPressed = false
+                            endedCleanly = true
+                            if (!movedBeforeHold) {
+                              if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              onLaunchApp(entry, view, bounds)
+                            }
+                            break
+                          }
+                        } else {
+                          val ev = awaitPointerEvent()
+                          val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                          val rootPos = rowCoords?.localToRoot(ch.position) ?: ch.position
+                          if (!ch.pressed) {
+                            ch.consume()
+                            rowPressed = false
+                            endedCleanly = true
+                            if (draggedOut) {
+                              onDragEnd(rootPos)
+                            } else {
+                              onLongPressApp(entry)
+                            }
+                            break
+                          }
+                          ch.consume()
+                          if (!draggedOut && (ch.position - holdAnchor).getDistance() > slop * 0.6f) {
+                            draggedOut = true
+                            onStartDrag(entry, rootPos)
+                          } else if (draggedOut) {
+                            onDragMove(rootPos)
+                          }
+                        }
+                      }
+                    } finally {
+                      rowPressed = false
+                      if (draggedOut && !endedCleanly) onDragCancel()
+                    }
+                  }
+                }
                 .padding(horizontal = 6.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -879,6 +969,10 @@ private fun AzWaveAppGrid(
   backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
+  onStartDrag: (AppEntry, Offset) -> Unit = { _, _ -> },
+  onDragMove: (Offset) -> Unit = {},
+  onDragEnd: (Offset) -> Unit = {},
+  onDragCancel: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val gridState = rememberLazyGridState()
@@ -900,6 +994,10 @@ private fun AzWaveAppGrid(
         backdrop = backdrop,
         onLaunch = onLaunchApp,
         onLongPress = { onLongPressApp(entry) },
+        onStartDrag = onStartDrag,
+        onDragMove = onDragMove,
+        onDragEnd = onDragEnd,
+        onDragCancel = onDragCancel,
       )
     }
   }
@@ -1069,19 +1167,107 @@ fun DrawerAppCell(
   backdrop: Backdrop? = null,
   onLaunch: (AppEntry, View, Rect) -> Unit,
   onLongPress: () -> Unit,
+  onStartDrag: ((AppEntry, Offset) -> Unit)? = null,
+  onDragMove: ((Offset) -> Unit)? = null,
+  onDragEnd: ((Offset) -> Unit)? = null,
+  onDragCancel: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val view = LocalView.current
+  val haptic = LocalHapticFeedback.current
   val bounds = remember { Rect() }
+  var cellCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var cellPressed by remember { mutableStateOf(false) }
+  val cellPressScale by animateFloatAsState(
+    targetValue = if (cellPressed) 0.90f else 1f,
+    animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
+    label = "DrawerCellPress",
+  )
+
   Column(
     modifier =
       modifier
+        .graphicsLayer {
+          scaleX = cellPressScale
+          scaleY = cellPressScale
+        }
         .clip(RoundedCornerShape(18.dp))
         .onGloballyPositioned { coords ->
+          cellCoords = coords
           val pos = coords.positionInRoot()
           bounds.set(pos.x.toInt(), pos.y.toInt(), pos.x.toInt() + coords.size.width, pos.y.toInt() + coords.size.height)
         }
-        .luciPress(settings.motion, settings.haptics, onClick = { onLaunch(entry, view, bounds) }, onLongClick = onLongPress)
+        .pointerInput(entry.componentKey, settings.haptics, onStartDrag != null) {
+          val slop = viewConfiguration.touchSlop
+          val holdMs = (viewConfiguration.longPressTimeoutMillis - 20L).coerceAtLeast(340L)
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            cellPressed = true
+            var movedBeforeHold = false
+            var holdTriggered = false
+            var draggedOut = false
+            var endedCleanly = false
+            var holdAnchor = down.position
+            val startAt = System.currentTimeMillis()
+            try {
+              while (true) {
+                if (!holdTriggered) {
+                  val remaining = (holdMs - (System.currentTimeMillis() - startAt)).coerceAtLeast(1L)
+                  val ev = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                  if (ev == null) {
+                    if (!movedBeforeHold) {
+                      holdTriggered = true
+                      if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    continue
+                  }
+                  val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                  holdAnchor = ch.position
+                  val d = ch.position - down.position
+                  if (abs(d.x) > slop || abs(d.y) > slop) {
+                    movedBeforeHold = true
+                    cellPressed = false
+                    break
+                  }
+                  if (!ch.pressed) {
+                    cellPressed = false
+                    endedCleanly = true
+                    if (!movedBeforeHold) {
+                      if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onLaunch(entry, view, bounds)
+                    }
+                    break
+                  }
+                } else {
+                  val ev = awaitPointerEvent()
+                  val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                  val rootPos = cellCoords?.localToRoot(ch.position) ?: ch.position
+                  if (!ch.pressed) {
+                    ch.consume()
+                    cellPressed = false
+                    endedCleanly = true
+                    if (draggedOut && onDragEnd != null) {
+                      onDragEnd(rootPos)
+                    } else {
+                      onLongPress()
+                    }
+                    break
+                  }
+                  ch.consume()
+                  if (onStartDrag != null && !draggedOut && (ch.position - holdAnchor).getDistance() > slop * 0.6f) {
+                    draggedOut = true
+                    onStartDrag(entry, rootPos)
+                  } else if (draggedOut) {
+                    onDragMove?.invoke(rootPos)
+                  }
+                }
+              }
+            } finally {
+              cellPressed = false
+              if (draggedOut && !endedCleanly) onDragCancel?.invoke()
+            }
+          }
+        }
         .padding(vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {

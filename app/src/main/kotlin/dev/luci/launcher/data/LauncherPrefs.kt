@@ -60,6 +60,21 @@ class LauncherPrefs(context: Context) {
         .putBoolean(KEY_V14_BUBBLE_GLASS, true)
         .apply()
     }
+    if (!prefs.getBoolean(KEY_V21_FREE_SLOTS, false)) {
+      if (current.homePinnedSlots.isEmpty() && current.homePinnedKeys.isNotEmpty()) {
+        // Seed first 4 cleanly along bottom row (slots 16..19), additional pins in row above (12..15)
+        val seededSlots = mutableMapOf<Int, String>()
+        val bottomFirstOrder = listOf(16, 17, 18, 19, 12, 13, 14, 15, 8, 9, 10, 11)
+        current.homePinnedKeys.take(bottomFirstOrder.size).forEachIndexed { idx, key ->
+          seededSlots[bottomFirstOrder[idx]] = key
+        }
+        current = current.copy(homePinnedSlots = seededSlots)
+      }
+      prefs.edit()
+        .putString(KEY_SETTINGS, json.encodeToString(current))
+        .putBoolean(KEY_V21_FREE_SLOTS, true)
+        .apply()
+    }
     return current
   }
 
@@ -116,20 +131,55 @@ class LauncherPrefs(context: Context) {
   }
 
   fun toggleHomePin(componentKey: String) = update { current ->
-    val list = current.homePinnedKeys.toMutableList()
-    if (componentKey in list) list.remove(componentKey) else list.add(componentKey)
-    current.copy(homePinnedKeys = list)
+    val existingSlot = current.homePinnedSlots.entries.firstOrNull { it.value == componentKey }?.key
+    if (existingSlot != null) {
+      val nextSlots = current.homePinnedSlots.toMutableMap().apply { remove(existingSlot) }
+      current.copy(
+        homePinnedSlots = nextSlots,
+        homePinnedKeys = current.homePinnedKeys - componentKey,
+      )
+    } else {
+      val preferredOrder = (16..19) + (12..15) + (8..11) + (4..7) + (0..3)
+      val freeSlot = preferredOrder.firstOrNull { it !in current.homePinnedSlots } ?: return@update current
+      val nextSlots = current.homePinnedSlots.toMutableMap().apply { put(freeSlot, componentKey) }
+      val nextKeys = (current.homePinnedKeys + componentKey).distinct()
+      current.copy(homePinnedSlots = nextSlots, homePinnedKeys = nextKeys)
+    }
   }
 
-  fun moveHomePin(componentKey: String, delta: Int) = update { current ->
-    val list = current.homePinnedKeys.toMutableList()
-    val idx = list.indexOf(componentKey)
-    if (idx < 0) return@update current
-    val target = (idx + delta).coerceIn(0, list.lastIndex)
-    if (target == idx) return@update current
-    val item = list.removeAt(idx)
-    list.add(target, item)
-    current.copy(homePinnedKeys = list)
+  fun placeHomeAppAtSlot(componentKey: String, targetSlot: Int) = update { current ->
+    val slot = targetSlot.coerceIn(0, 19)
+    val nextSlots = current.homePinnedSlots.toMutableMap()
+    val oldSlot = nextSlots.entries.firstOrNull { it.value == componentKey }?.key
+    val displaced = nextSlots[slot]
+    if (oldSlot == slot) return@update current
+    if (oldSlot != null) {
+      nextSlots.remove(oldSlot)
+      if (displaced != null) {
+        nextSlots[oldSlot] = displaced
+      }
+    } else if (displaced != null) {
+      val preferredOrder = (16..19) + (12..15) + (8..11) + (4..7) + (0..3)
+      val freeSlot = preferredOrder.firstOrNull { it != slot && it !in nextSlots }
+      if (freeSlot != null) nextSlots[freeSlot] = displaced
+    }
+    nextSlots[slot] = componentKey
+    val orderedKeys =
+      nextSlots.entries.sortedBy {
+        // Keep bottom row first so concise workspace ordering remains sensible
+        val r = it.key / 4
+        val c = it.key % 4
+        (4 - r) * 4 + c
+      }.map { it.value }.distinct()
+    current.copy(homePinnedSlots = nextSlots, homePinnedKeys = orderedKeys)
+  }
+
+  fun removeHomeApp(componentKey: String) = update { current ->
+    val nextSlots = current.homePinnedSlots.filterValues { it != componentKey }
+    current.copy(
+      homePinnedSlots = nextSlots,
+      homePinnedKeys = current.homePinnedKeys - componentKey,
+    )
   }
 
   fun seedInitialHomeAndFoldersIfNeeded(
@@ -154,7 +204,16 @@ class LauncherPrefs(context: Context) {
         }
       val nextHome =
         if (!alreadySeeded && current.homePinnedKeys.isEmpty()) suggestedHomeKeys.take(8) else current.homePinnedKeys
-      current.copy(homePinnedKeys = nextHome, quickFolders = nextFolders)
+      val nextSlots =
+        if (current.homePinnedSlots.isEmpty() && nextHome.isNotEmpty()) {
+          val map = mutableMapOf<Int, String>()
+          val order = listOf(16, 17, 18, 19, 12, 13, 14, 15)
+          nextHome.take(order.size).forEachIndexed { idx, key -> map[order[idx]] = key }
+          map
+        } else {
+          current.homePinnedSlots
+        }
+      current.copy(homePinnedKeys = nextHome, homePinnedSlots = nextSlots, quickFolders = nextFolders)
     }
     prefs.edit()
       .putBoolean(KEY_SEEDED, true)
@@ -251,5 +310,6 @@ class LauncherPrefs(context: Context) {
     private const val KEY_V13_CONCISE_HOME = "v13_concise_home_migrated"
     private const val KEY_V14_BUBBLE_GLASS = "v14_bubble_glass_migrated"
     private const val KEY_V19_CLEAN_FOLDERS = "v19_clean_folders_fixed"
+    private const val KEY_V21_FREE_SLOTS = "v21_free_home_slots_migrated"
   }
 }

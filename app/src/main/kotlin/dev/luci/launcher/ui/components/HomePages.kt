@@ -5,6 +5,7 @@ import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.toSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,10 +50,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ClearAll
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -263,13 +264,17 @@ fun CenterHomePage(
   accentColor: Color,
   backdrop: Backdrop,
   triggerReveal: Int,
-  editMode: Boolean = false,
+  draggingComponentKey: String? = null,
+  hoveredSlot: Int? = null,
+  onHomeGridBounds: (ComposeRect) -> Unit = {},
+  onStartHomeDrag: (AppEntry, Int, Offset) -> Unit = { _, _, _ -> },
+  onHomeDragMove: (Offset) -> Unit = {},
+  onHomeDragEnd: (Offset) -> Unit = {},
+  onHomeDragCancel: () -> Unit = {},
   onClockTap: () -> Unit,
   onGlanceTap: () -> Unit,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
-  onMoveHomeApp: (AppEntry, Int) -> Unit = { _, _ -> },
-  onRemoveHomeApp: (AppEntry) -> Unit = {},
   onOpenFolder: (HomeFolder) -> Unit,
   onOpenNoteEditor: () -> Unit,
   onOpenLeftPanel: () -> Unit,
@@ -293,10 +298,10 @@ fun CenterHomePage(
     return
   }
 
-  // Concise Clean Home: Hero Clock + Wide Open Backdrop + 1 Single Row of 4 Essentials above Dock gap
+  // Concise Clean Home: Hero Clock + Full 4x5 Free-Placement Grid (transparent empty cells, live drag targets)
   Column(
-    modifier = Modifier.fillMaxSize().padding(top = 12.dp),
-    verticalArrangement = Arrangement.SpaceBetween,
+    modifier = Modifier.fillMaxSize().padding(top = 10.dp, bottom = 22.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(modifier = Modifier.staggerReveal(0, triggerReveal, settings.motion)) {
@@ -310,90 +315,125 @@ fun CenterHomePage(
       )
     }
 
-    // Middle interactive phone zone: iOS 26 Bento Cards (or Folders / Minimal) + 4x2 Pinned Apps
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      when (settings.homeWidgetStyle) {
-        HomeWidgetStyle.BENTO -> {
-          BentoGlassRow(
-            settings = settings,
-            vitals = vitals,
-            accentColor = accentColor,
-            backdrop = backdrop,
-            modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
-            onLeftTap = onOpenNoteEditor,
-            onRightTap = onOpenLeftPanel,
-          )
+    when (settings.homeWidgetStyle) {
+      HomeWidgetStyle.BENTO -> {
+        BentoGlassRow(
+          settings = settings,
+          vitals = vitals,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
+          onLeftTap = onOpenNoteEditor,
+          onRightTap = onOpenLeftPanel,
+        )
+      }
+      HomeWidgetStyle.FOLDERS -> {
+        QuickFoldersRow(
+          folders = settings.quickFolders,
+          appMap = appMap,
+          settings = settings,
+          appRepo = appRepo,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onOpenFolder = onOpenFolder,
+          modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
+        )
+      }
+      HomeWidgetStyle.MINIMAL -> Unit
+    }
+
+    // Free-placement 4x5 Home Grid spanning remaining canvas so apps can be dragged anywhere!
+    val slotMap =
+      remember(settings.homePinnedSlots, settings.homePinnedKeys, appMap) {
+        if (settings.homePinnedSlots.isNotEmpty()) {
+          settings.homePinnedSlots.mapNotNull { (slot, key) -> appMap[key]?.let { slot to it } }.toMap()
+        } else {
+          val order = listOf(16, 17, 18, 19, 12, 13, 14, 15)
+          settings.homePinnedKeys.mapNotNull { appMap[it] }.take(order.size).mapIndexed { i, e -> order[i] to e }.toMap()
         }
-        HomeWidgetStyle.FOLDERS -> {
-          QuickFoldersRow(
-            folders = settings.quickFolders,
-            appMap = appMap,
-            settings = settings,
-            appRepo = appRepo,
-            accentColor = accentColor,
-            backdrop = backdrop,
-            onOpenFolder = onOpenFolder,
-            modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
-          )
-        }
-        HomeWidgetStyle.MINIMAL -> Unit
       }
 
-      // Concise Home shows 1 single row (4 essentials) on Clean mode, keeping extra pinned apps on the Right page.
-      val maxHomeApps = if (settings.homeWidgetStyle == HomeWidgetStyle.MINIMAL) 4 else 8
-      val homeApps = settings.homePinnedKeys.mapNotNull { appMap[it] }.take(maxHomeApps)
-      if (homeApps.isNotEmpty()) {
-        Column(
-          modifier = Modifier.fillMaxWidth().staggerReveal(2, triggerReveal, settings.motion),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          homeApps.chunked(4).forEach { rowApps ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              rowApps.forEachIndexed { colIdx, app ->
-                val globalIdx = homeApps.indexOf(app)
-                HomeGridAppTile(
-                  entry = app,
-                  badgeCount = badgeCounts[app.packageName] ?: 0,
-                  settings = settings,
-                  appRepo = appRepo,
-                  accentColor = accentColor,
-                  backdrop = backdrop,
-                  editMode = editMode,
-                  canMoveLeft = globalIdx > 0,
-                  canMoveRight = globalIdx in 0 until homeApps.lastIndex,
-                  onMoveLeft = { onMoveHomeApp(app, -1) },
-                  onMoveRight = { onMoveHomeApp(app, 1) },
-                  onRemove = { onRemoveHomeApp(app) },
-                  onLaunch = onLaunchApp,
-                  onLongPress = { onLongPressApp(app) },
-                  modifier = Modifier.weight(1f),
-                )
+    if (slotMap.isEmpty() && draggingComponentKey == null) {
+      Spacer(Modifier.weight(1f))
+      val hintShape = RoundedCornerShape(22.dp)
+      val hintInteraction = remember { MutableInteractionSource() }
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .luciGlass(
+              backdrop = backdrop,
+              shape = hintShape,
+              finish = settings.glassFinish,
+              role = GlassRole.LENS,
+              interactionSource = hintInteraction,
+            )
+            .clickable(interactionSource = hintInteraction, indication = null, onClick = onOpenDrawer)
+            .padding(18.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text("Hold & drag any app from Drawer onto Home", color = Color.White.copy(alpha = 0.84f), fontSize = 13.sp)
+      }
+    } else {
+      Column(
+        modifier =
+          Modifier.weight(1f)
+            .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+              onHomeGridBounds(ComposeRect(coords.positionInRoot(), coords.size.toSize()))
+            }
+            .staggerReveal(2, triggerReveal, settings.motion),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        for (row in 0 until 5) {
+          Row(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            for (col in 0 until 4) {
+              val slotIdx = row * 4 + col
+              val entry = slotMap[slotIdx]
+              val isBeingDragged = entry != null && entry.componentKey == draggingComponentKey
+              val isDropTarget = draggingComponentKey != null && hoveredSlot == slotIdx
+              Box(
+                modifier =
+                  Modifier.weight(1f)
+                    .fillMaxHeight()
+                    .then(
+                      when {
+                        isDropTarget ->
+                          Modifier.clip(RoundedCornerShape(20.dp))
+                            .background(accentColor.copy(alpha = 0.24f))
+                            .border(1.6.dp, accentColor, RoundedCornerShape(20.dp))
+                        draggingComponentKey != null ->
+                          Modifier.clip(RoundedCornerShape(20.dp))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                        else -> Modifier
+                      }
+                    ),
+                contentAlignment = Alignment.Center,
+              ) {
+                if (entry != null) {
+                  HomeGridAppTile(
+                    entry = entry,
+                    slotIndex = slotIdx,
+                    isBeingDragged = isBeingDragged,
+                    badgeCount = badgeCounts[entry.packageName] ?: 0,
+                    settings = settings,
+                    appRepo = appRepo,
+                    accentColor = accentColor,
+                    backdrop = backdrop,
+                    onStartDrag = onStartHomeDrag,
+                    onDragMove = onHomeDragMove,
+                    onDragEnd = onHomeDragEnd,
+                    onDragCancel = onHomeDragCancel,
+                    onLaunch = onLaunchApp,
+                    onLongPress = { onLongPressApp(entry) },
+                    modifier = Modifier.fillMaxSize(),
+                  )
+                }
               }
-              repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
             }
           }
-        }
-      } else {
-        val hintShape = RoundedCornerShape(22.dp)
-        val hintInteraction = remember { MutableInteractionSource() }
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .luciGlass(
-                backdrop = backdrop,
-                shape = hintShape,
-                finish = settings.glassFinish,
-                role = GlassRole.LENS,
-                interactionSource = hintInteraction,
-              )
-              .clickable(interactionSource = hintInteraction, indication = null, onClick = onOpenDrawer)
-              .padding(18.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text("Swipe up & long-press any app to pin to Home", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
         }
       }
     }
@@ -658,27 +698,42 @@ private fun BentoGlassRow(
 @Composable
 private fun HomeGridAppTile(
   entry: AppEntry,
+  slotIndex: Int = -1,
+  isBeingDragged: Boolean = false,
   badgeCount: Int,
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
   backdrop: Backdrop,
-  editMode: Boolean = false,
-  canMoveLeft: Boolean = false,
-  canMoveRight: Boolean = false,
-  onMoveLeft: () -> Unit = {},
-  onMoveRight: () -> Unit = {},
-  onRemove: () -> Unit = {},
+  onStartDrag: ((AppEntry, Int, Offset) -> Unit)? = null,
+  onDragMove: ((Offset) -> Unit)? = null,
+  onDragEnd: ((Offset) -> Unit)? = null,
+  onDragCancel: (() -> Unit)? = null,
   onLaunch: (AppEntry, View, Rect) -> Unit,
   onLongPress: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val view = LocalView.current
+  val haptic = LocalHapticFeedback.current
   val bounds = remember { Rect() }
+  var cellCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+  var isPressed by remember { mutableStateOf(false) }
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.90f else 1f,
+    animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
+    label = "HomeTilePress",
+  )
+
   Column(
     modifier =
       modifier
+        .graphicsLayer {
+          scaleX = if (isBeingDragged) 0.85f else pressScale
+          scaleY = if (isBeingDragged) 0.85f else pressScale
+          alpha = if (isBeingDragged) 0f else 1f
+        }
         .onGloballyPositioned { coords ->
+          cellCoords = coords
           val pos = coords.positionInRoot()
           bounds.set(
             pos.x.toInt(),
@@ -687,78 +742,106 @@ private fun HomeGridAppTile(
             pos.y.toInt() + coords.size.height,
           )
         }
-        .luciPress(
-          motion = settings.motion,
-          hapticsEnabled = settings.haptics,
-          onClick = { if (!editMode) onLaunch(entry, view, bounds) },
-          onLongClick = onLongPress,
-        ),
+        .pointerInput(entry.componentKey, slotIndex, settings.haptics) {
+          val slop = viewConfiguration.touchSlop
+          val holdMs = (viewConfiguration.longPressTimeoutMillis - 20L).coerceAtLeast(340L)
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            isPressed = true
+            var movedBeforeHold = false
+            var holdingDrag = false
+            var movedAfterHold = false
+            var endedCleanly = false
+            var holdAnchor = down.position
+            val startAt = System.currentTimeMillis()
+            try {
+              while (true) {
+                if (!holdingDrag) {
+                  val remaining = (holdMs - (System.currentTimeMillis() - startAt)).coerceAtLeast(1L)
+                  val ev = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                  if (ev == null) {
+                    if (!movedBeforeHold) {
+                      holdingDrag = true
+                      if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                      if (slotIndex >= 0 && onStartDrag != null) {
+                        val rootStart = cellCoords?.localToRoot(holdAnchor) ?: holdAnchor
+                        onStartDrag(entry, slotIndex, rootStart)
+                      }
+                    }
+                    continue
+                  }
+                  val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                  holdAnchor = ch.position
+                  val delta = ch.position - down.position
+                  if (abs(delta.x) > slop || abs(delta.y) > slop) {
+                    movedBeforeHold = true
+                    isPressed = false
+                    break
+                  }
+                  if (!ch.pressed) {
+                    isPressed = false
+                    endedCleanly = true
+                    if (!movedBeforeHold) {
+                      if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onLaunch(entry, view, bounds)
+                    }
+                    break
+                  }
+                } else {
+                  val ev = awaitPointerEvent()
+                  val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                  val rootPos = cellCoords?.localToRoot(ch.position) ?: ch.position
+                  if (!ch.pressed) {
+                    ch.consume()
+                    isPressed = false
+                    endedCleanly = true
+                    if (movedAfterHold && onDragEnd != null) {
+                      onDragEnd(rootPos)
+                    } else {
+                      onDragCancel?.invoke()
+                      onLongPress()
+                    }
+                    break
+                  }
+                  ch.consume()
+                  if (!movedAfterHold && (ch.position - holdAnchor).getDistance() > slop * 0.7f) {
+                    movedAfterHold = true
+                  }
+                  onDragMove?.invoke(rootPos)
+                }
+              }
+            } finally {
+              isPressed = false
+              if (holdingDrag && !endedCleanly) {
+                onDragCancel?.invoke()
+              }
+            }
+          }
+        },
     horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
   ) {
-    Box(contentAlignment = Alignment.TopEnd) {
-      AppIconView(
-        app = entry,
-        appRepo = appRepo,
-        iconLook = settings.iconLook,
-        iconShape = settings.iconShape,
-        accentColor = accentColor,
-        badgeCount = if (editMode) 0 else badgeCount,
-        size = 54.dp,
-        backdrop = backdrop,
-        glassFinish = settings.glassFinish,
-        modifier = if (editMode) Modifier.border(1.3.dp, accentColor.copy(alpha = 0.85f), settings.iconShape.toComposeShape()) else Modifier,
-      )
-      if (editMode) {
-        Box(
-          modifier =
-            Modifier.size(19.dp)
-              .clip(CircleShape)
-              .background(Color(0xFFE11D48))
-              .clickable(onClick = onRemove),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(Icons.Rounded.Close, "Unpin", tint = Color.White, modifier = Modifier.size(12.dp))
-        }
-      }
-    }
+    AppIconView(
+      app = entry,
+      appRepo = appRepo,
+      iconLook = settings.iconLook,
+      iconShape = settings.iconShape,
+      accentColor = accentColor,
+      badgeCount = badgeCount,
+      size = 54.dp,
+      backdrop = backdrop,
+      glassFinish = settings.glassFinish,
+    )
     Spacer(Modifier.height(5.dp))
-    if (editMode) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(
-          Icons.Rounded.ChevronLeft,
-          contentDescription = "Move left",
-          tint = if (canMoveLeft) Color.White else Color.White.copy(alpha = 0.25f),
-          modifier =
-            Modifier.size(22.dp)
-              .clip(CircleShape)
-              .background(Color.White.copy(alpha = if (canMoveLeft) 0.18f else 0.05f))
-              .clickable(enabled = canMoveLeft, onClick = onMoveLeft),
-        )
-        Icon(
-          Icons.Rounded.ChevronRight,
-          contentDescription = "Move right",
-          tint = if (canMoveRight) Color.White else Color.White.copy(alpha = 0.25f),
-          modifier =
-            Modifier.size(22.dp)
-              .clip(CircleShape)
-              .background(Color.White.copy(alpha = if (canMoveRight) 0.18f else 0.05f))
-              .clickable(enabled = canMoveRight, onClick = onMoveRight),
-        )
-      }
-    } else {
-      Text(
-        text = entry.label,
-        color = Color.White.copy(alpha = 0.94f),
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-      )
-    }
+    Text(
+      text = entry.label,
+      color = Color.White.copy(alpha = 0.94f),
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Medium,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+    )
   }
 }
 
@@ -955,7 +1038,7 @@ fun SmartDashboardLeftPage(
   val appByPackage = remember(apps) { apps.associateBy { it.packageName } }
 
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     // 1. Power & Bypass Charging Monitor Card
@@ -1502,7 +1585,7 @@ fun FocusAndWidgetsRightPage(
   val formatted = String.format(Locale.US, "%02d:%02d", mins, secs)
 
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 28.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     // 1. Bento Reminders + Calendar moved cleanly off Center Home
