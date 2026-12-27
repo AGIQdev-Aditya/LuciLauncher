@@ -41,8 +41,10 @@ object RecentAppsTracker {
           context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
         if (usm != null) {
           val now = System.currentTimeMillis()
-          val events = runCatching { usm.queryEvents(now - 24 * 60 * 60 * 1000L, now) }.getOrNull()
-          if (events != null) {
+          // Query fast 4-hour window first, widen to 24h only if fewer than requested apps found
+          val windows = listOf(4 * 60 * 60 * 1000L, 24 * 60 * 60 * 1000L)
+          for (windowMs in windows) {
+            val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: continue
             val latestTimeByPkg = mutableMapOf<String, Long>()
             val ev = UsageEvents.Event()
             while (events.hasNextEvent()) {
@@ -65,7 +67,9 @@ object RecentAppsTracker {
                 .sortedByDescending { it.value }
                 .mapNotNull { byPackage[it.key] }
                 .take(limit)
-            if (ordered.isNotEmpty()) return@withContext ordered
+            if (ordered.size >= limit || (ordered.isNotEmpty() && windowMs == windows.last())) {
+              return@withContext ordered
+            }
           }
         }
       }

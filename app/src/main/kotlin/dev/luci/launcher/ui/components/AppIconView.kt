@@ -121,13 +121,19 @@ fun AppIconView(
   val sculptedGlyph = remember(app.componentKey, isClearGlass) {
     if (isClearGlass) resolveSculptedGlassGlyph(app) else null
   }
+  val cachedBitmap = remember(app.componentKey, isClearGlass, sculptedGlyph) {
+    if (!isClearGlass) appRepo.peekIcon(app) else null
+  }
+  val cachedGlassAsset = remember(app.componentKey, isClearGlass, sculptedGlyph) {
+    if (isClearGlass && sculptedGlyph == null) appRepo.peekGlassIcon(app) else null
+  }
   val bitmap by
-    produceState<ImageBitmap?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
-      value = if (!isClearGlass) appRepo.loadIcon(app) else null
+    produceState(initialValue = cachedBitmap, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
+      value = if (!isClearGlass) cachedBitmap ?: appRepo.loadIcon(app) else null
     }
   val glassAsset by
-    produceState<AppRepository.GlassIconAsset?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
-      value = if (isClearGlass && sculptedGlyph == null) appRepo.loadGlassIcon(app) else null
+    produceState(initialValue = cachedGlassAsset, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
+      value = if (isClearGlass && sculptedGlyph == null) cachedGlassAsset ?: appRepo.loadGlassIcon(app) else null
     }
 
   val colorFilter =

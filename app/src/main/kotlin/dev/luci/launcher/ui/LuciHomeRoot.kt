@@ -1003,23 +1003,22 @@ fun LuciHomeRoot(
           modifier =
             Modifier.onSizeChanged { dockWidthPx = it.width.coerceAtLeast(1) }
               .pointerInput(recentApps, settings.haptics) {
+                val stepPx = with(density) { 48.dp.toPx() }.coerceAtLeast(1f)
+                var totalDx = 0f
                 detectHorizontalDragGestures(
-                  onDragStart = { offset ->
+                  onDragStart = {
                     if (recentApps.isNotEmpty()) {
                       switcherActive = true
-                      val idx = ((offset.x / dockWidthPx.toFloat()) * recentApps.size)
-                        .toInt()
-                        .coerceIn(0, recentApps.lastIndex)
-                      selectedRecentIdx = idx
+                      totalDx = 0f
+                      selectedRecentIdx = 0
                       if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                   },
-                  onHorizontalDrag = { change, _ ->
+                  onHorizontalDrag = { change, dragAmount ->
                     if (switcherActive && recentApps.isNotEmpty()) {
                       change.consume()
-                      val idx = ((change.position.x / dockWidthPx.toFloat()) * recentApps.size)
-                        .toInt()
-                        .coerceIn(0, recentApps.lastIndex)
+                      totalDx += dragAmount
+                      val idx = (abs(totalDx) / stepPx).toInt().coerceIn(0, recentApps.lastIndex)
                       if (idx != selectedRecentIdx) {
                         selectedRecentIdx = idx
                         if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

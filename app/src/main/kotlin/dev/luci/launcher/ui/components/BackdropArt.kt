@@ -1,5 +1,6 @@
 package dev.luci.launcher.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
@@ -43,6 +44,13 @@ import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private object BackdropBitmapCache {
+  var prism: ImageBitmap? = null
+  var dusk: ImageBitmap? = null
+  var customVersion: Long = -1L
+  var custom: ImageBitmap? = null
+}
+
 @Composable
 fun BackdropArt(
   style: BackdropStyle,
@@ -64,10 +72,13 @@ fun BackdropArt(
   ) { active ->
     when (active) {
       BackdropStyle.PRISM -> {
-        val bitmap by produceState<ImageBitmap?>(null, resources) {
+        val bitmap by produceState<ImageBitmap?>(BackdropBitmapCache.prism, resources) {
           value =
-            withContext(Dispatchers.IO) {
-              BitmapFactory.decodeResource(resources, R.drawable.luci_prism)?.asImageBitmap()
+            BackdropBitmapCache.prism ?: withContext(Dispatchers.IO) {
+              val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+              BitmapFactory.decodeResource(resources, R.drawable.luci_prism, opts)?.asImageBitmap()?.also {
+                BackdropBitmapCache.prism = it
+              }
             }
         }
         Box(
@@ -97,10 +108,13 @@ fun BackdropArt(
       }
 
       BackdropStyle.DUSK -> {
-        val bitmap by produceState<ImageBitmap?>(null, resources) {
+        val bitmap by produceState<ImageBitmap?>(BackdropBitmapCache.dusk, resources) {
           value =
-            withContext(Dispatchers.IO) {
-              BitmapFactory.decodeResource(resources, R.drawable.luci_dusk)?.asImageBitmap()
+            BackdropBitmapCache.dusk ?: withContext(Dispatchers.IO) {
+              val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+              BitmapFactory.decodeResource(resources, R.drawable.luci_dusk, opts)?.asImageBitmap()?.also {
+                BackdropBitmapCache.dusk = it
+              }
             }
         }
         Box(
@@ -379,10 +393,12 @@ fun BackdropArt(
       }
 
       BackdropStyle.CUSTOM -> {
+        val cachedCustom =
+          if (BackdropBitmapCache.customVersion == customWallpaperVersion) BackdropBitmapCache.custom else null
         val customBitmap by
-          produceState<ImageBitmap?>(null, customWallpaperVersion) {
+          produceState<ImageBitmap?>(cachedCustom, customWallpaperVersion) {
             value =
-              withContext(Dispatchers.IO) {
+              cachedCustom ?: withContext(Dispatchers.IO) {
                 runCatching {
                   val file = File(context.filesDir, "custom_wallpaper.jpg")
                   if (!file.exists()) return@runCatching null
@@ -391,8 +407,14 @@ fun BackdropArt(
                   val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
                   var sample = 1
                   while (maxDim / sample > 2400) sample *= 2
-                  val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-                  BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()
+                  val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                  }
+                  BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()?.also {
+                    BackdropBitmapCache.customVersion = customWallpaperVersion
+                    BackdropBitmapCache.custom = it
+                  }
                 }.getOrNull()
               }
           }

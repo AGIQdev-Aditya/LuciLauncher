@@ -19,10 +19,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class DeviceTelemetry(context: Context) {
   private val appContext = context.applicationContext
@@ -34,6 +38,9 @@ class DeviceTelemetry(context: Context) {
     appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
   private var torchCameraId: String? = null
   private var registered = false
+  private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  @Volatile private var lastCalendarCheckMs: Long = 0L
+  @Volatile private var cachedCalendarEvent: Pair<String?, String?> = null to null
 
   private val _vitals = MutableStateFlow(DeviceVitals())
   val vitals: StateFlow<DeviceVitals> = _vitals.asStateFlow()
@@ -89,36 +96,46 @@ class DeviceTelemetry(context: Context) {
   }
 
   fun refreshLiveExtras() {
-    val net = readNetworkLabel()
-    val (eventTitle, eventTime) = readNextCalendarEvent()
-    val (ddcCount, ddcLabel) = readVivoDdcGames()
-    val gameMode = readIsGameMode()
-    val rawCurrentUa =
-      runCatching {
-          batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+    ioScope.launch {
+      val net = readNetworkLabel()
+      val now = System.currentTimeMillis()
+      val calendarPair =
+        if (now - lastCalendarCheckMs >= 30_000L) {
+          lastCalendarCheckMs = now
+          readNextCalendarEvent().also { cachedCalendarEvent = it }
+        } else {
+          cachedCalendarEvent
         }
-        .getOrDefault(0)
-    // Android reports microamps (often negative on discharge or vice-versa per OEM kernel).
-    val currentMa = if (abs(rawCurrentUa) > 10_000) rawCurrentUa / 1000 else rawCurrentUa
-    val curVitals = _vitals.value
-    val volts = (curVitals.voltageMv / 1000f).coerceAtLeast(3.0f)
-    val watts = (abs(currentMa) / 1000f) * volts
-    val signedMa =
-      if (!curVitals.isCharging && currentMa > 0) -currentMa else currentMa
-    val bypassActive = curVitals.isPluggedIn && !curVitals.isCharging && gameMode
+      val (eventTitle, eventTime) = calendarPair
+      val (ddcCount, ddcLabel) = readVivoDdcGames()
+      val gameMode = readIsGameMode()
+      val rawCurrentUa =
+        runCatching {
+            batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
+          }
+          .getOrDefault(0)
+      // Android reports microamps (often negative on discharge or vice-versa per OEM kernel).
+      val currentMa = if (abs(rawCurrentUa) > 10_000) rawCurrentUa / 1000 else rawCurrentUa
+      val curVitals = _vitals.value
+      val volts = (curVitals.voltageMv / 1000f).coerceAtLeast(3.0f)
+      val watts = (abs(currentMa) / 1000f) * volts
+      val signedMa =
+        if (!curVitals.isCharging && currentMa > 0) -currentMa else currentMa
+      val bypassActive = curVitals.isPluggedIn && !curVitals.isCharging && gameMode
 
-    _vitals.update {
-      it.copy(
-        wifiLabel = net,
-        currentMa = signedMa,
-        watts = watts,
-        isGameMode = gameMode,
-        isBypassLikely = bypassActive,
-        ddcGameCount = ddcCount,
-        ddcGameLabel = ddcLabel,
-        nextEventTitle = eventTitle,
-        nextEventTimeLabel = eventTime,
-      )
+      _vitals.update {
+        it.copy(
+          wifiLabel = net,
+          currentMa = signedMa,
+          watts = watts,
+          isGameMode = gameMode,
+          isBypassLikely = bypassActive,
+          ddcGameCount = ddcCount,
+          ddcGameLabel = ddcLabel,
+          nextEventTitle = eventTitle,
+          nextEventTimeLabel = eventTime,
+        )
+      }
     }
   }
 

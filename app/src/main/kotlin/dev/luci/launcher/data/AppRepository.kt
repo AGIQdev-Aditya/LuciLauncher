@@ -52,8 +52,8 @@ class AppRepository(context: Context) {
   private val myUser = Process.myUserHandle()
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  private val iconCache = object : LruCache<String, ImageBitmap>(240) {}
-  private val glassIconCache = object : LruCache<String, GlassIconAsset>(240) {}
+  private val iconCache = object : LruCache<String, ImageBitmap>(400) {}
+  private val glassIconCache = object : LruCache<String, GlassIconAsset>(400) {}
   private val activityLookup = mutableMapOf<String, LauncherActivityInfo>()
   @Volatile private var arcticonsMap: Map<String, String>? = null
   @Volatile private var arcticonsPackageMap: Map<String, String>? = null
@@ -143,8 +143,18 @@ class AppRepository(context: Context) {
         activityLookup.putAll(newLookup)
       }
       _apps.value = sorted
+      // Pre-warm icon pack index and top app icons in background so Drawer & Home have 0ms visual pop-in
+      ensureArcticonsIndex()
+      sorted.take(30).forEach { entry ->
+        if (glassIconCache.get(entry.componentKey) == null) loadGlassIcon(entry)
+        if (iconCache.get(entry.componentKey) == null) loadIcon(entry)
+      }
     }
   }
+
+  fun peekIcon(entry: AppEntry): ImageBitmap? = iconCache.get(entry.componentKey)
+
+  fun peekGlassIcon(entry: AppEntry): GlassIconAsset? = glassIconCache.get(entry.componentKey)
 
   suspend fun loadIcon(entry: AppEntry): ImageBitmap? {
     iconCache.get(entry.componentKey)?.let { return it }
