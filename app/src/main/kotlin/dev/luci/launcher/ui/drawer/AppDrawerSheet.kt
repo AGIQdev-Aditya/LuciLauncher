@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -212,9 +213,12 @@ fun AppDrawerSheet(
           shape = { sheetShape },
           effects = {
             vibrancy()
-            blur(52.dp.toPx())
+            blur(56.dp.toPx(), TileMode.Mirror)
           },
-          onDrawSurface = { drawRect(Color(0xB4060C18)) },
+          onDrawSurface = {
+            drawRect(Color(0x44101C32))
+            drawRect(Color(0x22FFFFFF))
+          },
         )
         .nestedScroll(pullDownNestedScroll)
         .statusBarsPadding()
