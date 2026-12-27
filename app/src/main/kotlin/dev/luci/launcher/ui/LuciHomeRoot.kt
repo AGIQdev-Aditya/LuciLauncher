@@ -779,6 +779,7 @@ fun LuciHomeRoot(
         settings = settings,
         appRepo = appRepo,
         accentColor = accentColor,
+        backdrop = backdrop,
         isOpen = isDrawerSettledOpen,
         onDragDeltaY = { dy ->
           val next = (drawerProgress.value - (dy / (screenHeightPx * 0.72f))).coerceIn(0f, 1f)

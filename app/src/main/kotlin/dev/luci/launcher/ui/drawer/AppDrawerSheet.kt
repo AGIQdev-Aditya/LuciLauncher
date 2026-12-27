@@ -95,14 +95,21 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.vibrancy
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppCategory
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.CommandHit
 import dev.luci.launcher.model.DrawerMode
+import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.StudioSettings
 import dev.luci.launcher.search.CommandEngine
 import dev.luci.launcher.ui.components.AppIconView
+import dev.luci.launcher.ui.components.GlassRole
+import dev.luci.launcher.ui.components.luciGlass
 import dev.luci.launcher.ui.components.luciPress
 import kotlin.math.abs
 import kotlin.math.exp
@@ -116,6 +123,7 @@ fun AppDrawerSheet(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   isOpen: Boolean,
   onDragDeltaY: (Float) -> Unit,
   onDragReleaseVelocityY: (Float) -> Unit,
@@ -195,13 +203,18 @@ fun AppDrawerSheet(
     }
   }
 
+  val sheetShape = remember { RoundedCornerShape(0.dp) }
   Column(
     modifier =
       Modifier.fillMaxSize()
-        .background(
-          Brush.verticalGradient(
-            listOf(Color(0xDC080E1A), Color(0xEA070C16), Color(0xF5050912))
-          )
+        .drawBackdrop(
+          backdrop = backdrop,
+          shape = { sheetShape },
+          effects = {
+            vibrancy()
+            blur(24.dp.toPx())
+          },
+          onDrawSurface = { drawRect(Color(0xA4060C18)) },
         )
         .nestedScroll(pullDownNestedScroll)
         .statusBarsPadding()
@@ -246,9 +259,12 @@ fun AppDrawerSheet(
 
         Row(
           modifier =
-            Modifier.clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.08f))
-              .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            Modifier.luciGlass(
+                backdrop = backdrop,
+                shape = CircleShape,
+                finish = GlassFinish.CRYSTAL,
+                role = GlassRole.LENS,
+              )
               .padding(3.dp),
           horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -279,21 +295,16 @@ fun AppDrawerSheet(
       Spacer(Modifier.height(6.dp))
 
       val rootView = LocalView.current
-      val searchRim =
-        remember {
-          Brush.linearGradient(
-            listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.24f))
-          )
-        }
       Row(
         modifier =
           Modifier.fillMaxWidth()
             .height(50.dp)
-            .clip(CircleShape)
-            .background(
-              Brush.linearGradient(listOf(Color(0x22FFFFFF), Color(0x10FFFFFF), Color(0x18FFFFFF)))
+            .luciGlass(
+              backdrop = backdrop,
+              shape = CircleShape,
+              finish = GlassFinish.CRYSTAL,
+              role = GlassRole.LENS,
             )
-            .border(0.9.dp, searchRim, CircleShape)
             .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -368,9 +379,12 @@ fun AppDrawerSheet(
           val bounds = remember { Rect() }
           Row(
             modifier =
-              Modifier.clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.09f))
-                .border(0.8.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+              Modifier.luciGlass(
+                  backdrop = backdrop,
+                  shape = CircleShape,
+                  finish = GlassFinish.CRYSTAL,
+                  role = GlassRole.LENS,
+                )
                 .onGloballyPositioned { coords ->
                   val pos = coords.positionInRoot()
                   bounds.set(pos.x.toInt(), pos.y.toInt(), pos.x.toInt() + coords.size.width, pos.y.toInt() + coords.size.height)
@@ -379,7 +393,17 @@ fun AppDrawerSheet(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            AppIconView(app, appRepo, settings.iconLook, settings.iconShape, accentColor, badgeCounts[app.packageName] ?: 0, size = 26.dp)
+            AppIconView(
+              app = app,
+              appRepo = appRepo,
+              iconLook = settings.iconLook,
+              iconShape = settings.iconShape,
+              accentColor = accentColor,
+              badgeCount = badgeCounts[app.packageName] ?: 0,
+              size = 26.dp,
+              backdrop = backdrop,
+              glassFinish = GlassFinish.CRYSTAL,
+            )
             Spacer(Modifier.width(7.dp))
             Text(app.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
           }
@@ -396,12 +420,17 @@ fun AppDrawerSheet(
         commandHits.forEach { hit ->
           when (hit) {
             is CommandHit.MathResult -> {
+              val cardShape = RoundedCornerShape(20.dp)
               Row(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(accentColor.copy(alpha = 0.18f))
-                    .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .luciGlass(
+                      backdrop = backdrop,
+                      shape = cardShape,
+                      finish = GlassFinish.CRYSTAL,
+                      role = GlassRole.CARD,
+                    )
+                    .border(1.dp, accentColor.copy(alpha = 0.45f), cardShape)
                     .clickable {
                       clipboard.setText(AnnotatedString(hit.formatted))
                       onCopiedToast("Copied ${hit.formatted}")
@@ -420,12 +449,16 @@ fun AppDrawerSheet(
             }
 
             is CommandHit.QuickAction -> {
+              val cardShape = RoundedCornerShape(20.dp)
               Row(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp))
+                    .luciGlass(
+                      backdrop = backdrop,
+                      shape = cardShape,
+                      finish = GlassFinish.CRYSTAL,
+                      role = GlassRole.CARD,
+                    )
                     .clickable { onExecuteCommand(hit.actionId) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -455,6 +488,7 @@ fun AppDrawerSheet(
           settings = settings,
           appRepo = appRepo,
           accentColor = accentColor,
+          backdrop = backdrop,
           onLaunchApp = onLaunchApp,
           onLongPressApp = onLongPressApp,
           modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -466,6 +500,7 @@ fun AppDrawerSheet(
           settings = settings,
           appRepo = appRepo,
           accentColor = accentColor,
+          backdrop = backdrop,
           onLaunchApp = onLaunchApp,
           onLongPressApp = onLongPressApp,
           modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -477,6 +512,7 @@ fun AppDrawerSheet(
           settings = settings,
           appRepo = appRepo,
           accentColor = accentColor,
+          backdrop = backdrop,
           onLaunchApp = onLaunchApp,
           onLongPressApp = onLongPressApp,
           modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -525,6 +561,7 @@ private fun NiagaraWaveList(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
   modifier: Modifier = Modifier,
@@ -628,6 +665,8 @@ private fun NiagaraWaveList(
               accentColor = accentColor,
               badgeCount = badgeCounts[entry.packageName] ?: 0,
               size = 44.dp,
+              backdrop = backdrop,
+              glassFinish = GlassFinish.CRYSTAL,
             )
 
             Spacer(Modifier.width(14.dp))
@@ -760,6 +799,7 @@ private fun AzWaveAppGrid(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
   modifier: Modifier = Modifier,
@@ -780,6 +820,7 @@ private fun AzWaveAppGrid(
         settings = settings,
         appRepo = appRepo,
         accentColor = accentColor,
+        backdrop = backdrop,
         onLaunch = onLaunchApp,
         onLongPress = { onLongPressApp(entry) },
       )
@@ -794,6 +835,7 @@ private fun IosAppLibraryGrid(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
   modifier: Modifier = Modifier,
@@ -813,8 +855,12 @@ private fun IosAppLibraryGrid(
         modifier =
           Modifier.fillMaxWidth()
             .padding(vertical = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .luciGlass(
+              backdrop = backdrop,
+              shape = RoundedCornerShape(16.dp),
+              finish = GlassFinish.CRYSTAL,
+              role = GlassRole.LENS,
+            )
             .clickable { expandedCategory = null }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -840,6 +886,7 @@ private fun IosAppLibraryGrid(
             settings = settings,
             appRepo = appRepo,
             accentColor = accentColor,
+            backdrop = backdrop,
             onLaunch = onLaunchApp,
             onLongPress = { onLongPressApp(entry) },
           )
@@ -860,9 +907,12 @@ private fun IosAppLibraryGrid(
           Column(
             modifier =
               Modifier.weight(1f)
-                .clip(RoundedCornerShape(26.dp))
-                .background(Color.White.copy(alpha = 0.09f))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                .luciGlass(
+                  backdrop = backdrop,
+                  shape = RoundedCornerShape(26.dp),
+                  finish = GlassFinish.CRYSTAL,
+                  role = GlassRole.CARD,
+                )
                 .clickable { expandedCategory = category }
                 .padding(14.dp),
           ) {
@@ -870,15 +920,15 @@ private fun IosAppLibraryGrid(
               val preview = catApps.take(3)
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 preview.getOrNull(0)?.let { app ->
-                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, onLaunchApp, onLongPressApp, Modifier.weight(1f))
+                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, backdrop, onLaunchApp, onLongPressApp, Modifier.weight(1f))
                 }
                 preview.getOrNull(1)?.let { app ->
-                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, onLaunchApp, onLongPressApp, Modifier.weight(1f))
+                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, backdrop, onLaunchApp, onLongPressApp, Modifier.weight(1f))
                 } ?: Spacer(Modifier.weight(1f))
               }
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 preview.getOrNull(2)?.let { app ->
-                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, onLaunchApp, onLongPressApp, Modifier.weight(1f))
+                  LibraryMiniIcon(app, badgeCounts[app.packageName] ?: 0, settings, appRepo, accentColor, backdrop, onLaunchApp, onLongPressApp, Modifier.weight(1f))
                 } ?: Spacer(Modifier.weight(1f))
                 Box(
                   modifier =
@@ -910,6 +960,7 @@ private fun LibraryMiniIcon(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
   modifier: Modifier = Modifier,
@@ -927,7 +978,7 @@ private fun LibraryMiniIcon(
         .luciPress(settings.motion, settings.haptics, onClick = { onLaunchApp(entry, view, bounds) }, onLongClick = { onLongPressApp(entry) }),
     contentAlignment = Alignment.Center,
   ) {
-    AppIconView(entry, appRepo, settings.iconLook, settings.iconShape, accentColor, badgeCount, size = 50.dp)
+    AppIconView(entry, appRepo, settings.iconLook, settings.iconShape, accentColor, badgeCount, size = 50.dp, backdrop = backdrop, glassFinish = GlassFinish.CRYSTAL)
   }
 }
 
@@ -938,6 +989,7 @@ fun DrawerAppCell(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop? = null,
   onLaunch: (AppEntry, View, Rect) -> Unit,
   onLongPress: () -> Unit,
   modifier: Modifier = Modifier,
@@ -956,7 +1008,7 @@ fun DrawerAppCell(
         .padding(vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    AppIconView(entry, appRepo, settings.iconLook, settings.iconShape, accentColor, badgeCount, size = 52.dp)
+    AppIconView(entry, appRepo, settings.iconLook, settings.iconShape, accentColor, badgeCount, size = 52.dp, backdrop = backdrop, glassFinish = GlassFinish.CRYSTAL)
     Spacer(Modifier.height(6.dp))
     Text(
       text = entry.label,
