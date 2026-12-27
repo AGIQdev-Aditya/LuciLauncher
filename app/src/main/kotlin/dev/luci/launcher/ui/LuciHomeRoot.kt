@@ -1282,9 +1282,16 @@ fun LuciHomeRoot(
   if (quickToolsOpen) {
     QuickToolsSheet(
       vitals = vitals,
+      recentApps = recentApps,
+      badgeCounts = badgeCounts,
+      appRepo = appRepo,
       accentColor = accentColor,
       settings = settings,
       onToggleTorch = { executeAction("torch") },
+      onLaunchRecent = { entry ->
+        prefs.recordLaunch(entry.componentKey)
+        appRepo.launchApp(entry, null, null, false)
+      },
       onAction = executeAction,
       onDismiss = { quickToolsOpen = false },
     )

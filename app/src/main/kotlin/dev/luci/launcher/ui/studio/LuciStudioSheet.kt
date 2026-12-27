@@ -1111,6 +1111,15 @@ private fun PermissionsCategoryPage(
           backdrop = backdrop,
           onClick = onOpenDefaultHome,
         )
+        StudioActionCard(
+          icon = Icons.Rounded.Tune,
+          title = "Fix Vivo Recents After Reboot",
+          subtitle = "If Vivo bottom Recents stops responding after restart: pick System Launcher once, open Recents, then switch back to Luci",
+          badgeText = "Home App",
+          accentColor = Color(0xFFFBBF24),
+          backdrop = backdrop,
+          onClick = onOpenDefaultHome,
+        )
       }
     }
   }

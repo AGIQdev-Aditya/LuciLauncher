@@ -82,7 +82,6 @@ private data class QuickToolItem(val label: String, val icon: ImageVector, val a
 
 private val QUICK_TOOLS =
   listOf(
-    QuickToolItem("Recents", Icons.Rounded.History, "recents"),
     QuickToolItem("Alarms", Icons.Rounded.Alarm, "alarms"),
     QuickToolItem("Calculator", Icons.Rounded.Calculate, "calc"),
     QuickToolItem("Calendar", Icons.Rounded.CalendarMonth, "calendar"),
@@ -98,9 +97,13 @@ private val QUICK_TOOLS =
 @Composable
 fun QuickToolsSheet(
   vitals: DeviceVitals,
+  recentApps: List<AppEntry>,
+  badgeCounts: Map<String, Int>,
+  appRepo: AppRepository,
   accentColor: Color,
   settings: StudioSettings,
   onToggleTorch: () -> Unit,
+  onLaunchRecent: (AppEntry) -> Unit,
   onAction: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -115,7 +118,46 @@ fun QuickToolsSheet(
         Text("Quick Tools", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close", tint = Color.White) }
       }
-      Spacer(Modifier.height(10.dp))
+      if (recentApps.isNotEmpty()) {
+        Spacer(Modifier.height(6.dp))
+        Text("RECENT APPS", color = accentColor, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(20.dp))
+              .background(Color.White.copy(alpha = 0.06f))
+              .padding(horizontal = 10.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+          recentApps.take(5).forEach { entry ->
+            Column(
+              modifier =
+                Modifier.weight(1f)
+                  .clip(RoundedCornerShape(14.dp))
+                  .clickable {
+                    onDismiss()
+                    onLaunchRecent(entry)
+                  }
+                  .padding(vertical = 4.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+              AppIconView(
+                app = entry,
+                appRepo = appRepo,
+                iconLook = settings.iconLook,
+                iconShape = settings.iconShape,
+                accentColor = accentColor,
+                badgeCount = badgeCounts[entry.packageName] ?: 0,
+                size = 44.dp,
+              )
+              Spacer(Modifier.height(4.dp))
+              Text(entry.label, color = Color.White.copy(alpha = 0.9f), fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          }
+        }
+      }
+      Spacer(Modifier.height(12.dp))
 
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -151,16 +193,16 @@ fun QuickToolsSheet(
                 settings.haptics,
                 onClick = {
                   onDismiss()
-                  onAction("default_home")
+                  onAction("recents")
                 },
               )
               .padding(vertical = 14.dp, horizontal = 14.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.Center,
         ) {
-          Icon(Icons.Rounded.Home, null, tint = accentColor)
+          Icon(Icons.Rounded.History, null, tint = accentColor)
           Spacer(Modifier.width(8.dp))
-          Text("Default Home", color = Color.White, fontWeight = FontWeight.SemiBold)
+          Text("System Recents", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
 
