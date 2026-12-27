@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Luci Launcher</string>
+    <string name="accessibility_service_desc">Optional shortcut to open System Recents or double-tap wallpaper to lock screen. Zero screen content reading.</string>
+</resources>
