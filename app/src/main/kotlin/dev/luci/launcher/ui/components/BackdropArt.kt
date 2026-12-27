@@ -53,6 +53,39 @@ fun BackdropArt(
     label = "BackdropCrossfade",
   ) { active ->
     when (active) {
+      BackdropStyle.PRISM -> {
+        val bitmap by produceState<ImageBitmap?>(null, resources) {
+          value =
+            withContext(Dispatchers.IO) {
+              BitmapFactory.decodeResource(resources, R.drawable.luci_prism)?.asImageBitmap()
+            }
+        }
+        Box(
+          Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF0A1632), Color(0xFF1A1030), Color(0xFF091224))))
+        ) {
+          bitmap?.let {
+            Image(
+              bitmap = it,
+              contentDescription = null,
+              modifier = Modifier.fillMaxSize(),
+              contentScale = ContentScale.Crop,
+            )
+          }
+          Box(
+            Modifier.fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  0f to Color.Black.copy(alpha = 0.12f),
+                  0.18f to Color.Transparent,
+                  0.82f to Color.Transparent,
+                  1f to Color.Black.copy(alpha = 0.18f),
+                )
+              )
+          )
+        }
+      }
+
       BackdropStyle.DUSK -> {
         val bitmap by produceState<ImageBitmap?>(null, resources) {
           value =

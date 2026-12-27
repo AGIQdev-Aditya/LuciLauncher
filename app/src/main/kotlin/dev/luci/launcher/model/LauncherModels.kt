@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class BackdropStyle(val label: String) {
+  PRISM("Prism"),
   DUSK("Dusk"),
   ORBIT("Orbit"),
   DOT_FIELD("Dots"),
@@ -112,8 +113,8 @@ data class HostedWidgetMeta(
 @Serializable
 data class StudioSettings(
   val homeLayout: HomeLayoutMode = HomeLayoutMode.HYBRID,
-  val homeWidgetStyle: HomeWidgetStyle = HomeWidgetStyle.BENTO,
-  val backdrop: BackdropStyle = BackdropStyle.DUSK,
+  val homeWidgetStyle: HomeWidgetStyle = HomeWidgetStyle.MINIMAL,
+  val backdrop: BackdropStyle = BackdropStyle.PRISM,
   val clockStyle: ClockStyle = ClockStyle.NDOT,
   val accent: AccentPreset = AccentPreset.CORAL,
   val dockSurface: DockSurface = DockSurface.LIQUID_GLASS,

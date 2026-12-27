@@ -320,78 +320,23 @@ fun CenterHomePage(
           )
         }
         HomeWidgetStyle.FOLDERS -> {
-          Row(
-            modifier = Modifier.fillMaxWidth().staggerReveal(1, triggerReveal, settings.motion),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            settings.quickFolders.take(3).forEach { folder ->
-              val folderApps = folder.componentKeys.mapNotNull { appMap[it] }
-              val folderShape = RoundedCornerShape(24.dp)
-              val folderInteraction = remember(folder.id) { MutableInteractionSource() }
-              Column(
-                modifier =
-                  Modifier.weight(1f)
-                    .luciGlass(
-                      backdrop = backdrop,
-                      shape = folderShape,
-                      finish = settings.glassFinish,
-                      role = GlassRole.LENS,
-                      interactionSource = folderInteraction,
-                    )
-                    .luciPress(
-                      motion = settings.motion,
-                      hapticsEnabled = settings.haptics,
-                      onClick = { onOpenFolder(folder) },
-                      interactionSource = folderInteraction,
-                    )
-                    .padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Box(
-                  modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).padding(2.dp),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  if (folderApps.isEmpty()) {
-                    Icon(Icons.Rounded.FolderOpen, null, tint = Color(folder.colorArgb), modifier = Modifier.size(28.dp))
-                  } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                      for (row in folderApps.take(4).chunked(2)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                          for (entry in row) {
-                            AppIconView(
-                              app = entry,
-                              appRepo = appRepo,
-                              iconLook = settings.iconLook,
-                              iconShape = settings.iconShape,
-                              accentColor = accentColor,
-                              size = 27.dp,
-                              backdrop = backdrop,
-                              glassFinish = settings.glassFinish,
-                            )
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                  text = folder.name,
-                  color = Color.White,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            }
-          }
+          QuickFoldersRow(
+            folders = settings.quickFolders,
+            appMap = appMap,
+            settings = settings,
+            appRepo = appRepo,
+            accentColor = accentColor,
+            backdrop = backdrop,
+            onOpenFolder = onOpenFolder,
+            modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
+          )
         }
         HomeWidgetStyle.MINIMAL -> Unit
       }
 
-      // 4x2 Home Pinned Apps Grid (iOS/Pixel style)
-      val homeApps = settings.homePinnedKeys.mapNotNull { appMap[it] }.take(8)
+      // Concise Home shows 1 single row (4 essentials) on Clean mode, keeping extra pinned apps on the Right page.
+      val maxHomeApps = if (settings.homeWidgetStyle == HomeWidgetStyle.MINIMAL) 4 else 8
+      val homeApps = settings.homePinnedKeys.mapNotNull { appMap[it] }.take(maxHomeApps)
       if (homeApps.isNotEmpty()) {
         Column(
           modifier = Modifier.fillMaxWidth().staggerReveal(2, triggerReveal, settings.motion),
@@ -435,6 +380,85 @@ fun CenterHomePage(
         ) {
           Text("Swipe up & long-press any app to pin to Home", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickFoldersRow(
+  folders: List<HomeFolder>,
+  appMap: Map<String, AppEntry>,
+  settings: StudioSettings,
+  appRepo: AppRepository,
+  accentColor: Color,
+  backdrop: Backdrop,
+  onOpenFolder: (HomeFolder) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    folders.take(3).forEach { folder ->
+      val folderApps = folder.componentKeys.mapNotNull { appMap[it] }
+      val folderShape = RoundedCornerShape(24.dp)
+      val folderInteraction = remember(folder.id) { MutableInteractionSource() }
+      Column(
+        modifier =
+          Modifier.weight(1f)
+            .luciGlass(
+              backdrop = backdrop,
+              shape = folderShape,
+              finish = settings.glassFinish,
+              role = GlassRole.LENS,
+              interactionSource = folderInteraction,
+            )
+            .luciPress(
+              motion = settings.motion,
+              hapticsEnabled = settings.haptics,
+              onClick = { onOpenFolder(folder) },
+              interactionSource = folderInteraction,
+            )
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(
+          modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).padding(2.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          if (folderApps.isEmpty()) {
+            Icon(Icons.Rounded.FolderOpen, null, tint = Color(folder.colorArgb), modifier = Modifier.size(28.dp))
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              for (row in folderApps.take(4).chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                  for (entry in row) {
+                    AppIconView(
+                      app = entry,
+                      appRepo = appRepo,
+                      iconLook = settings.iconLook,
+                      iconShape = settings.iconShape,
+                      accentColor = accentColor,
+                      size = 27.dp,
+                      backdrop = backdrop,
+                      glassFinish = settings.glassFinish,
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+          text = folder.name,
+          color = Color.White,
+          fontSize = 11.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }
@@ -1332,9 +1356,17 @@ private fun formatRelativeTime(postTimeMs: Long): String {
 @Composable
 fun FocusAndWidgetsRightPage(
   settings: StudioSettings,
+  vitals: DeviceVitals,
+  apps: List<AppEntry>,
+  badgeCounts: Map<String, Int>,
+  appRepo: AppRepository,
   widgetManager: LuciWidgetManager,
   accentColor: Color,
   backdrop: Backdrop,
+  onLaunchApp: (AppEntry, View, Rect) -> Unit,
+  onLongPressApp: (AppEntry) -> Unit,
+  onOpenFolder: (HomeFolder) -> Unit,
+  onOpenLeftPanel: () -> Unit,
   onSetFocusMinutes: (Int) -> Unit,
   onEditNote: () -> Unit,
   onAddWidget: (Int) -> Unit,
@@ -1345,6 +1377,11 @@ fun FocusAndWidgetsRightPage(
   var running by remember { mutableStateOf(false) }
   var editWidgets by remember { mutableStateOf(false) }
   val pageWidgets = settings.hostedWidgets.filter { it.pageIndex == 2 }
+  val appMap = remember(apps) { apps.associateBy { it.componentKey } }
+  val overflowApps =
+    remember(settings.homePinnedKeys, appMap) {
+      settings.homePinnedKeys.mapNotNull { appMap[it] }.drop(4).take(8)
+    }
 
   LaunchedEffect(running) {
     while (running && secondsLeft > 0) {
@@ -1362,7 +1399,76 @@ fun FocusAndWidgetsRightPage(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // Pomodoro Focus Card
+    // 1. Bento Reminders + Calendar moved cleanly off Center Home
+    if (settings.homeWidgetStyle != HomeWidgetStyle.BENTO) {
+      BentoGlassRow(
+        settings = settings,
+        vitals = vitals,
+        accentColor = accentColor,
+        backdrop = backdrop,
+        onLeftTap = onEditNote,
+        onRightTap = onOpenLeftPanel,
+      )
+    }
+
+    // 2. Quick Folders (Study & AI · Connect · Play) moved to Right Workspace
+    if (settings.homeWidgetStyle != HomeWidgetStyle.FOLDERS && settings.quickFolders.isNotEmpty()) {
+      QuickFoldersRow(
+        folders = settings.quickFolders,
+        appMap = appMap,
+        settings = settings,
+        appRepo = appRepo,
+        accentColor = accentColor,
+        backdrop = backdrop,
+        onOpenFolder = onOpenFolder,
+      )
+    }
+
+    // 3. Overflow Pinned Favorites (keeps Center Home uncluttered at 1 concise row)
+    if (settings.homeWidgetStyle == HomeWidgetStyle.MINIMAL && overflowApps.isNotEmpty()) {
+      val favShape = RoundedCornerShape(24.dp)
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .luciGlass(
+              backdrop = backdrop,
+              shape = favShape,
+              finish = settings.glassFinish,
+              role = GlassRole.CARD,
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "PINNED WORKSPACE",
+          color = accentColor,
+          fontSize = 10.5.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.8.sp,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        overflowApps.chunked(4).forEach { rowApps ->
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowApps.forEach { app ->
+              HomeGridAppTile(
+                entry = app,
+                badgeCount = badgeCounts[app.packageName] ?: 0,
+                settings = settings,
+                appRepo = appRepo,
+                accentColor = accentColor,
+                backdrop = backdrop,
+                onLaunch = onLaunchApp,
+                onLongPress = { onLongPressApp(app) },
+                modifier = Modifier.weight(1f),
+              )
+            }
+            repeat(4 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+          }
+        }
+      }
+    }
+
+    // 4. Pomodoro Focus Card
     val focusShape = RoundedCornerShape(26.dp)
     Column(
       modifier =

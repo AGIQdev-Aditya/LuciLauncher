@@ -607,9 +607,22 @@ fun LuciHomeRoot(
             else ->
               FocusAndWidgetsRightPage(
                 settings = settings,
+                vitals = vitals,
+                apps = apps,
+                badgeCounts = badgeCounts,
+                appRepo = appRepo,
                 widgetManager = widgetManager,
                 accentColor = accentColor,
                 backdrop = backdrop,
+                onLaunchApp = { entry, view, bounds ->
+                  prefs.recordLaunch(entry.componentKey)
+                  if (!appRepo.launchApp(entry, view, bounds, settings.motion == MotionProfile.FLUID_SPRING)) {
+                    Toast.makeText(context, "Unable to launch ${entry.label}", Toast.LENGTH_SHORT).show()
+                  }
+                },
+                onLongPressApp = { entry -> contextApp = entry },
+                onOpenFolder = { folder -> openFolder = folder },
+                onOpenLeftPanel = { scope.launch { pagerState.animateScrollToPage(0) } },
                 onSetFocusMinutes = { prefs.setFocusMinutes(it) },
                 onEditNote = { editingNote = true },
                 onAddWidget = { p -> widgetPickerPage = p },

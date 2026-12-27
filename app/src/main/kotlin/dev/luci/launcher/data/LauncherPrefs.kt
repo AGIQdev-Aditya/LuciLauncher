@@ -35,8 +35,22 @@ class LauncherPrefs(context: Context) {
 
   private fun loadInitial(): StudioSettings {
     val raw = prefs.getString(KEY_SETTINGS, null) ?: return defaultSettings()
-    return runCatching { json.decodeFromString<StudioSettings>(raw) }
-      .getOrElse { defaultSettings() }
+    val decoded =
+      runCatching { json.decodeFromString<StudioSettings>(raw) }
+        .getOrElse { defaultSettings() }
+    if (!prefs.getBoolean(KEY_V13_CONCISE_HOME, false)) {
+      val upgraded =
+        decoded.copy(
+          homeWidgetStyle = HomeWidgetStyle.MINIMAL,
+          backdrop = BackdropStyle.PRISM,
+        )
+      prefs.edit()
+        .putString(KEY_SETTINGS, json.encodeToString(upgraded))
+        .putBoolean(KEY_V13_CONCISE_HOME, true)
+        .apply()
+      return upgraded
+    }
+    return decoded
   }
 
   private fun defaultSettings(): StudioSettings =
@@ -168,5 +182,6 @@ class LauncherPrefs(context: Context) {
   companion object {
     private const val KEY_SETTINGS = "studio_settings_v2_json"
     private const val KEY_SEEDED = "v2_seeded_once"
+    private const val KEY_V13_CONCISE_HOME = "v13_concise_home_migrated"
   }
 }
