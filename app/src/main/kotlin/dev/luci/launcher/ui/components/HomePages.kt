@@ -832,16 +832,18 @@ private fun HomeGridAppTile(
       backdrop = backdrop,
       glassFinish = settings.glassFinish,
     )
-    Spacer(Modifier.height(5.dp))
-    Text(
-      text = entry.label,
-      color = Color.White.copy(alpha = 0.94f),
-      fontSize = 11.5.sp,
-      fontWeight = FontWeight.Medium,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      textAlign = TextAlign.Center,
-    )
+    if (settings.showHomeLabels) {
+      Spacer(Modifier.height(5.dp))
+      Text(
+        text = entry.label,
+        color = Color.White.copy(alpha = 0.94f),
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }
 

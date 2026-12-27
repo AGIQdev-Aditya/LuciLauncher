@@ -11,6 +11,7 @@ import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HomeLayoutMode
 import dev.luci.launcher.model.HomeWidgetStyle
 import dev.luci.launcher.model.HostedWidgetMeta
+import dev.luci.launcher.model.IconGlyphSize
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
 import dev.luci.launcher.model.MotionProfile
@@ -113,6 +114,16 @@ class LauncherPrefs(context: Context) {
   fun setIconLook(look: IconLook) = update { it.copy(iconLook = look) }
 
   fun setIconShape(shape: IconShapeStyle) = update { it.copy(iconShape = shape) }
+
+  fun setIconGlyphSize(glyphSize: IconGlyphSize) = update { it.copy(iconGlyphSize = glyphSize) }
+
+  fun setShowHomeLabels(show: Boolean) = update { it.copy(showHomeLabels = show) }
+
+  fun setDoubleTapToLock(enabled: Boolean) = update { it.copy(doubleTapToLock = enabled) }
+
+  fun setCustomWallpaperVersion(version: Long) = update {
+    it.copy(customWallpaperVersion = version, backdrop = BackdropStyle.CUSTOM)
+  }
 
   fun setMotion(profile: MotionProfile) = update { it.copy(motion = profile) }
 

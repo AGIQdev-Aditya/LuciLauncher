@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.File
 import dev.luci.launcher.R
 import dev.luci.launcher.model.BackdropStyle
 import dev.luci.launcher.model.MotionProfile
@@ -42,9 +43,11 @@ fun BackdropArt(
   accentColor: Color,
   motion: MotionProfile,
   backdrop: LayerBackdrop,
+  customWallpaperVersion: Long = 0L,
   modifier: Modifier = Modifier,
 ) {
-  val resources = LocalContext.current.resources
+  val context = LocalContext.current
+  val resources = context.resources
 
   Crossfade(
     targetState = style,
@@ -215,8 +218,52 @@ fun BackdropArt(
         }
       }
 
+      BackdropStyle.CUSTOM -> {
+        val customBitmap by
+          produceState<ImageBitmap?>(null, customWallpaperVersion) {
+            value =
+              withContext(Dispatchers.IO) {
+                runCatching {
+                  val file = File(context.filesDir, "custom_wallpaper.jpg")
+                  if (!file.exists()) return@runCatching null
+                  val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                  BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+                  val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+                  var sample = 1
+                  while (maxDim / sample > 2400) sample *= 2
+                  val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                  BitmapFactory.decodeFile(file.absolutePath, decodeOpts)?.asImageBitmap()
+                }.getOrNull()
+              }
+          }
+        Box(
+          Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF10192E), Color(0xFF0A1120))))
+        ) {
+          customBitmap?.let {
+            Image(
+              bitmap = it,
+              contentDescription = "Custom Wallpaper",
+              modifier = Modifier.fillMaxSize(),
+              contentScale = ContentScale.Crop,
+            )
+            Box(
+              Modifier.fillMaxSize()
+                .background(
+                  Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.14f),
+                    0.22f to Color.Transparent,
+                    0.82f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.18f),
+                  )
+                )
+            )
+          }
+        }
+      }
+
       BackdropStyle.PHONE -> {
-        // Pure transparent window layer so user's system wallpaper shines cleanly without dark muddying.
+        // Pure transparent window layer so Doodle & Android live/system wallpapers composite natively behind Luci.
         Box(Modifier.fillMaxSize().background(Color.Transparent))
       }
     }

@@ -1,6 +1,7 @@
 package dev.luci.launcher.data
 
 import android.app.ActivityOptions
+import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,9 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
@@ -175,7 +178,7 @@ class AppRepository(context: Context) {
             else null
           if (mono != null) {
             GlassIconAsset(
-              bitmap = mono.toBitmap(144, 144, Bitmap.Config.ARGB_8888).asImageBitmap(),
+              bitmap = normalizeGlassGlyph(mono.toBitmap(144, 144, Bitmap.Config.ARGB_8888)).asImageBitmap(),
               isMonochrome = true,
               isLayerExtracted = true,
             )
@@ -187,12 +190,12 @@ class AppRepository(context: Context) {
               if (cornersOpaque || fgBmp == null) loadFromInstalledMonochromePack(entry) else null
             if (packBmp != null) {
               GlassIconAsset(
-                bitmap = packBmp.asImageBitmap(),
+                bitmap = normalizeGlassGlyph(packBmp).asImageBitmap(),
                 isMonochrome = true,
                 isLayerExtracted = true,
               )
             } else if (fgBmp != null) {
-              val cleaned = stripUniformCornerPlate(fgBmp)
+              val cleaned = normalizeGlassGlyph(stripUniformCornerPlate(fgBmp))
               GlassIconAsset(
                 bitmap = cleaned.asImageBitmap(),
                 isMonochrome = false,
@@ -212,7 +215,7 @@ class AppRepository(context: Context) {
           val packBmp = loadFromInstalledMonochromePack(entry)
           if (packBmp != null) {
             GlassIconAsset(
-              bitmap = packBmp.asImageBitmap(),
+              bitmap = normalizeGlassGlyph(packBmp).asImageBitmap(),
               isMonochrome = true,
               isLayerExtracted = true,
             )
@@ -388,6 +391,54 @@ class AppRepository(context: Context) {
     }
   }
 
+  /**
+   * Trims excess transparent margin baked into adaptive foregrounds / Arcticons packs so
+   * glyphs fill ~68% consistently inside Clear Glass tiles instead of looking tiny.
+   */
+  private fun normalizeGlassGlyph(source: Bitmap, targetFillFraction: Float = 0.68f): Bitmap {
+    val w = source.width
+    val h = source.height
+    if (w < 32 || h < 32) return source
+    val pixels = IntArray(w * h)
+    source.getPixels(pixels, 0, w, 0, 0, w, h)
+    var minX = w
+    var minY = h
+    var maxX = -1
+    var maxY = -1
+    for (y in 0 until h) {
+      val rowOffset = y * w
+      for (x in 0 until w) {
+        if (AndroidColor.alpha(pixels[rowOffset + x]) > 20) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
+          if (y < minY) minY = y
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return source
+    val boxW = maxX - minX + 1
+    val boxH = maxY - minY + 1
+    val span = maxOf(boxW, boxH)
+    val dim = minOf(w, h)
+    if (span >= (dim * 0.66f).toInt()) return source
+
+    val targetSpan = (dim * targetFillFraction).coerceAtLeast(1f)
+    val scale = targetSpan / span.toFloat()
+    val dstW = boxW * scale
+    val dstH = boxH * scale
+    val left = (w - dstW) * 0.5f
+    val top = (h - dstH) * 0.5f
+
+    return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { out ->
+      val canvas = Canvas(out)
+      val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+      val srcRect = Rect(minX, minY, maxX + 1, maxY + 1)
+      val dstRect = android.graphics.RectF(left, top, left + dstW, top + dstH)
+      canvas.drawBitmap(source, srcRect, dstRect, paint)
+    }
+  }
+
   suspend fun queryShortcuts(packageName: String, userHandle: UserHandle): List<AppShortcutItem> =
     withContext(Dispatchers.IO) {
       if (!launcherApps.hasShortcutHostPermission()) return@withContext emptyList()
@@ -532,6 +583,21 @@ class AppRepository(context: Context) {
     if (actionId == "accessibility") {
       val ai = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       return runCatching { appContext.startActivity(ai); true }.getOrDefault(false)
+    }
+    if (actionId == "doodle_wallpaper") {
+      val doodleIntent =
+        pm.getLaunchIntentForPackage("xyz.zedler.patrick.doodle")?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (doodleIntent != null && runCatching { appContext.startActivity(doodleIntent); true }.getOrDefault(false)) {
+        return true
+      }
+      val livePicker = Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (runCatching { appContext.startActivity(livePicker); true }.getOrDefault(false)) return true
+      val wallPicker = Intent(Intent.ACTION_SET_WALLPAPER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      return runCatching { appContext.startActivity(wallPicker); true }.getOrDefault(false)
+    }
+    if (actionId == "live_wallpaper") {
+      val livePicker = Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (runCatching { appContext.startActivity(livePicker); true }.getOrDefault(false)) return true
     }
     if (actionId == "recents") {
       return dev.luci.launcher.service.LuciAccessibilityService.openRecents()

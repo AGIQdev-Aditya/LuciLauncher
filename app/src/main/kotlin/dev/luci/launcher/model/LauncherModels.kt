@@ -10,7 +10,8 @@ enum class BackdropStyle(val label: String) {
   DUSK("Dusk"),
   ORBIT("Orbit"),
   DOT_FIELD("Dots"),
-  PHONE("Wallpaper"),
+  CUSTOM("My Photo"),
+  PHONE("Live / System"),
 }
 
 @Serializable
@@ -74,6 +75,13 @@ enum class IconShapeStyle(val label: String) {
 }
 
 @Serializable
+enum class IconGlyphSize(val label: String, val scaleMultiplier: Float) {
+  COMPACT("Compact", 0.86f),
+  BALANCED("Balanced", 1.0f),
+  LARGE("Large", 1.14f),
+}
+
+@Serializable
 enum class MotionProfile(val label: String) {
   FLUID_SPRING("Spring"),
   CRISP_REDUCED("Crisp"),
@@ -122,6 +130,10 @@ data class StudioSettings(
   val glassFinish: GlassFinish = GlassFinish.BUBBLE,
   val iconLook: IconLook = IconLook.COLOR,
   val iconShape: IconShapeStyle = IconShapeStyle.SQUIRCLE,
+  val iconGlyphSize: IconGlyphSize = IconGlyphSize.LARGE,
+  val showHomeLabels: Boolean = true,
+  val doubleTapToLock: Boolean = true,
+  val customWallpaperVersion: Long = 0L,
   val motion: MotionProfile = MotionProfile.FLUID_SPRING,
   val haptics: Boolean = true,
   val autoKeyboardOnSearch: Boolean = false,

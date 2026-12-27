@@ -1,15 +1,19 @@
 package dev.luci.launcher.ui.studio
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +34,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Animation
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -44,6 +51,8 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
@@ -56,13 +65,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
@@ -89,6 +98,7 @@ import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HomeLayoutMode
 import dev.luci.launcher.model.HomeWidgetStyle
+import dev.luci.launcher.model.IconGlyphSize
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
 import dev.luci.launcher.model.MotionProfile
@@ -96,15 +106,59 @@ import dev.luci.launcher.model.StudioSettings
 import dev.luci.launcher.model.SwipeDownAction
 import dev.luci.launcher.ui.components.AppIconView
 import dev.luci.launcher.ui.components.GlassRole
+import dev.luci.launcher.ui.components.LocalLiveSystemWallpaper
 import dev.luci.launcher.ui.components.luciGlass
 import dev.luci.launcher.ui.components.luciLiquidGlass
 import dev.luci.launcher.ui.components.luciPress
 
-private enum class StudioTab(val title: String, val icon: ImageVector) {
-  APPEARANCE("Look", Icons.Rounded.Palette),
-  HOME("Home", Icons.Rounded.Home),
-  FOLDERS("Folders", Icons.Rounded.FolderOpen),
-  CONTROLS("OS", Icons.Rounded.TouchApp),
+private enum class SettingsCategory(
+  val title: String,
+  val icon: ImageVector,
+  val badgeTint: Color,
+  val keywords: String,
+) {
+  WALLPAPER(
+    title = "Wallpaper & Live Backdrop",
+    icon = Icons.Rounded.Wallpaper,
+    badgeTint = Color(0xFF38BDF8),
+    keywords = "wallpaper photo gallery doodle live system prism dusk orbit dots sync",
+  ),
+  GLASS_THEME(
+    title = "Glass, Colors & Clock",
+    icon = Icons.Rounded.Palette,
+    badgeTint = Color(0xFFF472B6),
+    keywords = "glass bubble crystal frosted smoked liquid accent color clock typography ndot editorial",
+  ),
+  ICONS(
+    title = "Icons & Clear Glass Pack",
+    icon = Icons.Rounded.Apps,
+    badgeTint = Color(0xFF818CF8),
+    keywords = "icon pack size scale bigger glyph clear glass adaptive tinted nothing shape squircle ios pixel",
+  ),
+  HOME_DOCK(
+    title = "Home Screen & Dock",
+    icon = Icons.Rounded.Home,
+    badgeTint = Color(0xFF34D399),
+    keywords = "home layout dock bar pixel air compact bare labels hide show grid 4x5",
+  ),
+  DRAWER_FOLDERS(
+    title = "App Drawer & Smart Folders",
+    icon = Icons.Rounded.FolderOpen,
+    badgeTint = Color(0xFFFBBF24),
+    keywords = "drawer niagara grid library keyboard folder rename create edit hidden apps",
+  ),
+  GESTURES(
+    title = "Gestures & Motions",
+    icon = Icons.Rounded.TouchApp,
+    badgeTint = Color(0xFFA78BFA),
+    keywords = "gesture swipe down notifications control center double tap lock haptic motion spring crisp",
+  ),
+  PERMISSIONS_POWER(
+    title = "Permissions & Vivo Power",
+    icon = Icons.Rounded.SportsEsports,
+    badgeTint = Color(0xFF6EE7B7),
+    keywords = "permissions accessibility usage notification default home gamecube bypass battery",
+  ),
 }
 
 @Composable
@@ -118,6 +172,9 @@ fun LuciStudioSheet(
   hasUsageAccess: Boolean,
   hasAccessibility: Boolean,
   hasNotifAccess: Boolean,
+  onPickCustomWallpaper: () -> Unit,
+  onOpenDoodleOrLiveWallpaper: () -> Unit,
+  onOpenSystemWallpaperPicker: () -> Unit,
   onSyncSystemWallpaper: () -> Unit,
   onOpenDefaultHome: () -> Unit,
   onOpenNotificationAccess: () -> Unit,
@@ -126,9 +183,19 @@ fun LuciStudioSheet(
   onOpenGameCube: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  var activeTab by remember { mutableIntStateOf(0) }
+  var selectedCategory by remember { mutableStateOf<SettingsCategory?>(null) }
+  var searchQuery by remember { mutableStateOf("") }
+
+  BackHandler(enabled = selectedCategory != null || searchQuery.isNotEmpty()) {
+    when {
+      selectedCategory != null -> selectedCategory = null
+      searchQuery.isNotEmpty() -> searchQuery = ""
+    }
+  }
+
+  val overLiveSystem = LocalLiveSystemWallpaper.current
   val sheetShape = remember { RoundedCornerShape(0.dp) }
-  val plateauShape = remember { RoundedCornerShape(28.dp) }
+  val headerShape = remember { RoundedCornerShape(28.dp) }
 
   Column(
     modifier =
@@ -141,23 +208,23 @@ fun LuciStudioSheet(
             blur(44.dp.toPx(), TileMode.Mirror)
           },
           onDrawSurface = {
-            drawRect(Color(0x520C1628))
-            drawRect(Color(0x18FFFFFF))
+            drawRect(if (overLiveSystem) Color(0x980A1220) else Color(0x5A0C1628))
+            drawRect(Color(0x16FFFFFF))
           },
         )
         .pointerInput(Unit) {}
         .statusBarsPadding()
         .navigationBarsPadding()
-        .padding(horizontal = 12.dp, vertical = 6.dp),
+        .padding(horizontal = 14.dp, vertical = 6.dp),
   ) {
-    // Top Frosted Settings Header + Tab Bar
+    // One UI Large Header + Back Navigation & Search Pill
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .luciLiquidGlass(
             backdrop = backdrop,
-            shape = plateauShape,
-            tintColor = Color(0x28FFFFFF),
+            shape = headerShape,
+            tintColor = if (overLiveSystem) Color(0x460C1524) else Color(0x28FFFFFF),
             useBubbleDome = false,
             blurRadius = 24.dp,
             refractionHeight = 14.dp,
@@ -171,18 +238,55 @@ fun LuciStudioSheet(
           .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Rounded.Tune, null, tint = accentColor, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(10.dp))
+        if (selectedCategory != null) {
+          Box(
+            modifier =
+              Modifier.size(38.dp)
+                .luciGlass(backdrop = backdrop, shape = CircleShape, finish = GlassFinish.CRYSTAL, role = GlassRole.LENS)
+                .clickable { selectedCategory = null },
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(19.dp))
+          }
+          Spacer(Modifier.width(12.dp))
+        } else {
+          Box(
+            modifier =
+              Modifier.size(38.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(accentColor.copy(alpha = 0.22f))
+                .border(0.8.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(Icons.Rounded.Tune, null, tint = accentColor, modifier = Modifier.size(20.dp))
+          }
+          Spacer(Modifier.width(12.dp))
+        }
+
         Column(Modifier.weight(1f)) {
-          Text("Luci OS Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
           Text(
-            "Glass · Workspace · Self-Editable Folders · OS Controls",
+            text = selectedCategory?.title ?: "Settings",
+            color = Color.White,
+            fontSize = if (selectedCategory == null) 22.sp else 18.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text =
+              if (selectedCategory == null) {
+                val activePerms = listOf(hasAccessibility, hasNotifAccess, hasUsageAccess).count { it }
+                "Luci OS · ${settings.backdrop.label} · $activePerms/3 permissions"
+              } else {
+                "Luci OS Settings"
+              },
             color = Color.White.copy(alpha = 0.68f),
             fontSize = 11.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
+
         Box(
           modifier =
             Modifier.size(38.dp)
@@ -194,41 +298,44 @@ fun LuciStudioSheet(
         }
       }
 
-      Spacer(Modifier.height(12.dp))
-
-      Row(
-        modifier =
-          Modifier.fillMaxWidth()
-            .luciGlass(backdrop = backdrop, shape = CircleShape, finish = GlassFinish.CRYSTAL, role = GlassRole.LENS)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        StudioTab.entries.forEachIndexed { idx, tab ->
-          val selected = idx == activeTab
-          val pillBg by animateColorAsState(if (selected) accentColor else Color.Transparent, label = tab.title)
-          Row(
-            modifier =
-              Modifier.weight(1f)
-                .height(38.dp)
-                .clip(CircleShape)
-                .background(pillBg)
-                .luciPress(settings.motion, settings.haptics, onClick = { activeTab = idx }),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-          ) {
-            Icon(
-              tab.icon,
-              contentDescription = null,
-              tint = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.86f),
-              modifier = Modifier.size(15.dp),
+      if (selectedCategory == null) {
+        Spacer(Modifier.height(12.dp))
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(CircleShape)
+              .background(Color.Black.copy(alpha = 0.24f))
+              .border(0.6.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Rounded.Search, null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(17.dp))
+          Spacer(Modifier.width(8.dp))
+          Box(Modifier.weight(1f)) {
+            if (searchQuery.isEmpty()) {
+              Text(
+                "Search wallpaper, Doodle, icon size, gestures…",
+                color = Color.White.copy(alpha = 0.50f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            BasicTextField(
+              value = searchQuery,
+              onValueChange = { searchQuery = it },
+              singleLine = true,
+              cursorBrush = SolidColor(accentColor),
+              textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
+              modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.width(5.dp))
-            Text(
-              text = tab.title,
-              color = if (selected) Color(0xFF0A1424) else Color.White.copy(alpha = 0.88f),
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
+          }
+          if (searchQuery.isNotEmpty()) {
+            Icon(
+              Icons.Rounded.Close,
+              "Clear search",
+              tint = Color.White.copy(alpha = 0.72f),
+              modifier = Modifier.size(16.dp).clickable { searchQuery = "" },
             )
           }
         }
@@ -237,37 +344,75 @@ fun LuciStudioSheet(
 
     Spacer(Modifier.height(10.dp))
 
-    // Clean Single-Layer Content Area (eliminates nested quadruple glass borders!)
-    Box(
-      modifier =
-        Modifier.weight(1f)
-          .fillMaxWidth()
-          .padding(top = 8.dp)
-    ) {
+    Box(Modifier.weight(1f).fillMaxWidth()) {
       AnimatedContent(
-        targetState = StudioTab.entries[activeTab],
-        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
-        label = "StudioTabBody",
-      ) { tab ->
-        when (tab) {
-          StudioTab.APPEARANCE ->
-            AppearanceTabBody(
+        targetState = selectedCategory,
+        transitionSpec = {
+          if (targetState != null) {
+            (slideInHorizontally(tween(210)) { it / 5 } + fadeIn(tween(180))) togetherWith
+              (slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(140)))
+          } else {
+            (slideInHorizontally(tween(210)) { -it / 5 } + fadeIn(tween(180))) togetherWith
+              (slideOutHorizontally(tween(180)) { it / 6 } + fadeOut(tween(140)))
+          }
+        },
+        label = "OneUiSettingsNav",
+      ) { category ->
+        when (category) {
+          null ->
+            SettingsMainMenu(
+              settings = settings,
+              prefs = prefs,
+              searchQuery = searchQuery,
+              accentColor = accentColor,
+              backdrop = backdrop,
+              hasUsageAccess = hasUsageAccess,
+              hasAccessibility = hasAccessibility,
+              hasNotifAccess = hasNotifAccess,
+              onSelectCategory = { cat -> selectedCategory = cat },
+              onPickCustomWallpaper = onPickCustomWallpaper,
+              onOpenDoodleOrLiveWallpaper = onOpenDoodleOrLiveWallpaper,
+            )
+
+          SettingsCategory.WALLPAPER ->
+            WallpaperCategoryPage(
               settings = settings,
               prefs = prefs,
               accentColor = accentColor,
               backdrop = backdrop,
+              onPickCustomWallpaper = onPickCustomWallpaper,
+              onOpenDoodleOrLiveWallpaper = onOpenDoodleOrLiveWallpaper,
+              onOpenSystemWallpaperPicker = onOpenSystemWallpaperPicker,
               onSyncSystemWallpaper = onSyncSystemWallpaper,
             )
 
-          StudioTab.HOME ->
-            HomeAndIconsTabBody(
+          SettingsCategory.GLASS_THEME ->
+            GlassAndThemeCategoryPage(
               settings = settings,
               prefs = prefs,
               accentColor = accentColor,
               backdrop = backdrop,
             )
 
-          StudioTab.FOLDERS ->
+          SettingsCategory.ICONS ->
+            IconsCategoryPage(
+              settings = settings,
+              apps = apps,
+              prefs = prefs,
+              appRepo = appRepo,
+              accentColor = accentColor,
+              backdrop = backdrop,
+            )
+
+          SettingsCategory.HOME_DOCK ->
+            HomeAndDockCategoryPage(
+              settings = settings,
+              prefs = prefs,
+              accentColor = accentColor,
+              backdrop = backdrop,
+            )
+
+          SettingsCategory.DRAWER_FOLDERS ->
             FoldersAndAppsTabBody(
               settings = settings,
               apps = apps,
@@ -277,10 +422,16 @@ fun LuciStudioSheet(
               backdrop = backdrop,
             )
 
-          StudioTab.CONTROLS ->
-            ControlsAndOsTabBody(
+          SettingsCategory.GESTURES ->
+            GesturesCategoryPage(
               settings = settings,
               prefs = prefs,
+              accentColor = accentColor,
+              backdrop = backdrop,
+            )
+
+          SettingsCategory.PERMISSIONS_POWER ->
+            PermissionsCategoryPage(
               accentColor = accentColor,
               backdrop = backdrop,
               hasUsageAccess = hasUsageAccess,
@@ -314,30 +465,272 @@ fun LuciStudioSheet(
 }
 
 @Composable
-private fun AppearanceTabBody(
+private fun SettingsMainMenu(
+  settings: StudioSettings,
+  prefs: LauncherPrefs,
+  searchQuery: String,
+  accentColor: Color,
+  backdrop: Backdrop,
+  hasUsageAccess: Boolean,
+  hasAccessibility: Boolean,
+  hasNotifAccess: Boolean,
+  onSelectCategory: (SettingsCategory) -> Unit,
+  onPickCustomWallpaper: () -> Unit,
+  onOpenDoodleOrLiveWallpaper: () -> Unit,
+) {
+  val q = searchQuery.trim()
+  val activePerms = listOf(hasAccessibility, hasNotifAccess, hasUsageAccess).count { it }
+
+  val categorySummaries =
+    mapOf(
+      SettingsCategory.WALLPAPER to
+        when (settings.backdrop) {
+          BackdropStyle.CUSTOM -> "My Photo · Liquid Glass Active"
+          BackdropStyle.PHONE -> "Live / System (Doodle Parallax Ready)"
+          else -> "${settings.backdrop.label} · Tap for Photo or Doodle"
+        },
+      SettingsCategory.GLASS_THEME to
+        "${settings.glassFinish.label} Glass · ${settings.accent.label} · ${settings.clockStyle.label} Clock",
+      SettingsCategory.ICONS to
+        "${settings.iconLook.label} · ${settings.iconGlyphSize.label} Size · ${settings.iconShape.label}",
+      SettingsCategory.HOME_DOCK to
+        "${settings.homeLayout.label} · ${settings.dockSurface.label} Dock · Labels ${if (settings.showHomeLabels) "On" else "Off"}",
+      SettingsCategory.DRAWER_FOLDERS to
+        "${settings.defaultDrawerMode.label} Drawer · ${settings.quickFolders.size} folders",
+      SettingsCategory.GESTURES to
+        "${settings.motion.label} · Swipe ${settings.swipeDownAction.label} · Lock ${if (settings.doubleTapToLock) "On" else "Off"}",
+      SettingsCategory.PERMISSIONS_POWER to
+        "$activePerms/3 permissions active · GameCube Bypass",
+    )
+
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    if (q.isNotEmpty()) {
+      val hits = SettingsCategory.entries.filter {
+        it.title.contains(q, ignoreCase = true) ||
+          it.keywords.contains(q, ignoreCase = true) ||
+          (categorySummaries[it]?.contains(q, ignoreCase = true) == true)
+      }
+      GlassSettingGroupCard(backdrop = backdrop, title = "MATCHING SECTIONS", accentColor = accentColor) {
+        if (hits.isEmpty()) {
+          Text("No settings matched \"$q\"", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+        } else {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            hits.forEachIndexed { idx, cat ->
+              OneUiCategoryRow(
+                icon = cat.icon,
+                iconTint = cat.badgeTint,
+                title = cat.title,
+                subtitle = categorySummaries[cat].orEmpty(),
+                showDivider = idx < hits.lastIndex,
+                onClick = { onSelectCategory(cat) },
+              )
+            }
+          }
+        }
+      }
+      if ("doodle".contains(q, true) || "wallpaper".contains(q, true) || "photo".contains(q, true)) {
+        GlassSettingGroupCard(backdrop = backdrop, title = "QUICK ACTIONS", accentColor = accentColor) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            StudioActionCard(
+              icon = Icons.Rounded.PhotoLibrary,
+              title = "Pick My Photo from Gallery",
+              subtitle = "Applies full 2D Liquid Glass refraction to your image",
+              badgeText = "Browse",
+              accentColor = accentColor,
+              backdrop = backdrop,
+              onClick = onPickCustomWallpaper,
+            )
+            StudioActionCard(
+              icon = Icons.Rounded.Animation,
+              title = "Use Doodle / Live Wallpaper",
+              subtitle = "Switch backdrop transparent & open Doodle picker",
+              badgeText = "Open",
+              accentColor = Color(0xFF38BDF8),
+              backdrop = backdrop,
+              onClick = {
+                prefs.setBackdrop(BackdropStyle.PHONE)
+                onOpenDoodleOrLiveWallpaper()
+              },
+            )
+          }
+        }
+      }
+    } else {
+      // Group 1: Look & Personalization
+      GlassSettingGroupCard(backdrop = backdrop, title = "WALLPAPER & STYLE", accentColor = accentColor) {
+        listOf(SettingsCategory.WALLPAPER, SettingsCategory.GLASS_THEME, SettingsCategory.ICONS).forEachIndexed { idx, cat ->
+          OneUiCategoryRow(
+            icon = cat.icon,
+            iconTint = cat.badgeTint,
+            title = cat.title,
+            subtitle = categorySummaries[cat].orEmpty(),
+            showDivider = idx < 2,
+            onClick = { onSelectCategory(cat) },
+          )
+        }
+      }
+
+      // Group 2: Workspace & Interactions
+      GlassSettingGroupCard(backdrop = backdrop, title = "HOME, DRAWER & GESTURES", accentColor = accentColor) {
+        listOf(SettingsCategory.HOME_DOCK, SettingsCategory.DRAWER_FOLDERS, SettingsCategory.GESTURES).forEachIndexed { idx, cat ->
+          OneUiCategoryRow(
+            icon = cat.icon,
+            iconTint = cat.badgeTint,
+            title = cat.title,
+            subtitle = categorySummaries[cat].orEmpty(),
+            showDivider = idx < 2,
+            onClick = { onSelectCategory(cat) },
+          )
+        }
+      }
+
+      // Group 3: Permissions & Vivo Hardware
+      GlassSettingGroupCard(backdrop = backdrop, title = "SYSTEM & BYPASS", accentColor = accentColor) {
+        val cat = SettingsCategory.PERMISSIONS_POWER
+        OneUiCategoryRow(
+          icon = cat.icon,
+          iconTint = cat.badgeTint,
+          title = cat.title,
+          subtitle = categorySummaries[cat].orEmpty(),
+          showDivider = false,
+          onClick = { onSelectCategory(cat) },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun OneUiCategoryRow(
+  icon: ImageVector,
+  iconTint: Color,
+  title: String,
+  subtitle: String,
+  showDivider: Boolean,
+  onClick: () -> Unit,
+) {
+  Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Box(
+        modifier =
+          Modifier.size(40.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(iconTint.copy(alpha = 0.22f))
+            .border(0.75.dp, iconTint.copy(alpha = 0.50f), RoundedCornerShape(13.dp)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(20.dp))
+      }
+      Spacer(Modifier.width(12.dp))
+      Column(Modifier.weight(1f)) {
+        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(2.dp))
+        Text(subtitle, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+      Spacer(Modifier.width(6.dp))
+      Icon(
+        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.45f),
+        modifier = Modifier.size(20.dp),
+      )
+    }
+    if (showDivider) {
+      Box(
+        Modifier.fillMaxWidth()
+          .padding(start = 56.dp, end = 6.dp)
+          .height(0.6.dp)
+          .background(Color.White.copy(alpha = 0.12f))
+      )
+    }
+  }
+}
+
+@Composable
+private fun WallpaperCategoryPage(
   settings: StudioSettings,
   prefs: LauncherPrefs,
   accentColor: Color,
   backdrop: Backdrop,
+  onPickCustomWallpaper: () -> Unit,
+  onOpenDoodleOrLiveWallpaper: () -> Unit,
+  onOpenSystemWallpaperPicker: () -> Unit,
   onSyncSystemWallpaper: () -> Unit,
 ) {
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    GlassSettingGroupCard(backdrop = backdrop, title = "LIQUID GLASS & BACKDROP", accentColor = accentColor) {
-      SegmentedStudioRow(
-        title = "Glass Finish",
-        badge = if (settings.glassFinish == GlassFinish.BUBBLE) "2D Bubble" else settings.glassFinish.label,
-        options = GlassFinish.entries.map { it.label },
-        selectedIndex = GlassFinish.entries.indexOf(settings.glassFinish),
-        accentColor = accentColor,
-        settings = settings,
-        onSelect = { prefs.setGlassFinish(GlassFinish.entries[it]) },
-      )
+    GlassSettingGroupCard(backdrop = backdrop, title = "YOUR OWN WALLPAPERS", accentColor = accentColor) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StudioActionCard(
+          icon = Icons.Rounded.PhotoLibrary,
+          title = "My Photo (Gallery / Files)",
+          subtitle =
+            if (settings.backdrop == BackdropStyle.CUSTOM) "Active now — 100% Liquid Glass light refraction enabled"
+            else "Pick any image from Gallery with full Liquid Glass refraction",
+          badgeText = if (settings.backdrop == BackdropStyle.CUSTOM) "Change Photo" else "Pick Photo",
+          badgePositive = settings.backdrop == BackdropStyle.CUSTOM,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onPickCustomWallpaper,
+        )
 
-      Text("Backdrop Style", color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-      Spacer(Modifier.height(8.dp))
+        StudioActionCard(
+          icon = Icons.Rounded.Animation,
+          title = "Live / Doodle Wallpaper Mode",
+          subtitle =
+            if (settings.backdrop == BackdropStyle.PHONE) "Active — Doodle & system live wallpaper shows natively with swipe parallax"
+            else "Makes Home transparent so Doodle / system wallpaper shines through",
+          badgeText = if (settings.backdrop == BackdropStyle.PHONE) "Active" else "Activate",
+          badgePositive = settings.backdrop == BackdropStyle.PHONE,
+          accentColor = Color(0xFF38BDF8),
+          backdrop = backdrop,
+          onClick = { prefs.setBackdrop(BackdropStyle.PHONE) },
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0x2838BDF8))
+                .border(0.8.dp, Color(0x6638BDF8), RoundedCornerShape(16.dp))
+                .clickable {
+                  prefs.setBackdrop(BackdropStyle.PHONE)
+                  onOpenDoodleOrLiveWallpaper()
+                }
+                .padding(vertical = 11.dp, horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text("Open Doodle / Live", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          }
+          Box(
+            modifier =
+              Modifier.weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                .clickable {
+                  prefs.setBackdrop(BackdropStyle.PHONE)
+                  onOpenSystemWallpaperPicker()
+                }
+                .padding(vertical = 11.dp, horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text("System Wallpaper", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+          }
+        }
+      }
+    }
+
+    GlassSettingGroupCard(backdrop = backdrop, title = "BUILT-IN GLASS BACKDROPS", accentColor = accentColor) {
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -350,15 +743,22 @@ private fun AppearanceTabBody(
               BackdropStyle.DUSK -> listOf(Color(0xFF1E3A5F), Color(0xFFFF6B45))
               BackdropStyle.ORBIT -> listOf(Color(0xFF1F1C36), Color(0xFF8ACAFF))
               BackdropStyle.DOT_FIELD -> listOf(Color(0xFF111318), Color(0xFF6EE7B7))
+              BackdropStyle.CUSTOM -> listOf(Color(0xFF0EA5E9), Color(0xFFEC4899))
               BackdropStyle.PHONE -> listOf(Color(0xFF334155), Color(0xFF94A3B8))
             }
           Column(
             modifier =
-              Modifier.width(74.dp)
+              Modifier.width(78.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (active) accentColor.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
                 .border(if (active) 1.5.dp else 0.7.dp, if (active) accentColor else Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                .clickable { prefs.setBackdrop(style) }
+                .clickable {
+                  if (style == BackdropStyle.CUSTOM && settings.customWallpaperVersion == 0L) {
+                    onPickCustomWallpaper()
+                  } else {
+                    prefs.setBackdrop(style)
+                  }
+                }
                 .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
           ) {
@@ -366,7 +766,7 @@ private fun AppearanceTabBody(
               modifier =
                 Modifier.size(34.dp)
                   .clip(CircleShape)
-                  .background(androidx.compose.ui.graphics.Brush.linearGradient(swatchColors))
+                  .background(Brush.linearGradient(swatchColors))
                   .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape)
             )
             Spacer(Modifier.height(5.dp))
@@ -376,19 +776,48 @@ private fun AppearanceTabBody(
               fontSize = 11.sp,
               fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
               maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
         }
       }
-      Spacer(Modifier.height(12.dp))
-      StudioActionCard(
-        icon = Icons.Rounded.Wallpaper,
-        title = "Sync Wallpaper to System",
-        subtitle = "Fixes Recents & Lock screen showing Vivo’s default wallpaper",
-        badgeText = "Sync Now",
+
+      if (settings.backdrop != BackdropStyle.PHONE) {
+        Spacer(Modifier.height(12.dp))
+        StudioActionCard(
+          icon = Icons.Rounded.Wallpaper,
+          title = "Sync Current Backdrop to Phone",
+          subtitle = "Applies Prism, Dusk, or My Photo to Recents & System background",
+          badgeText = "Sync Now",
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onSyncSystemWallpaper,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun GlassAndThemeCategoryPage(
+  settings: StudioSettings,
+  prefs: LauncherPrefs,
+  accentColor: Color,
+  backdrop: Backdrop,
+) {
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "LIQUID GLASS FINISH", accentColor = accentColor) {
+      SegmentedStudioRow(
+        title = "Optical Refraction Mode",
+        badge = if (settings.glassFinish == GlassFinish.BUBBLE) "2D Bubble" else settings.glassFinish.label,
+        options = GlassFinish.entries.map { it.label },
+        selectedIndex = GlassFinish.entries.indexOf(settings.glassFinish),
         accentColor = accentColor,
-        backdrop = backdrop,
-        onClick = onSyncSystemWallpaper,
+        settings = settings,
+        onSelect = { prefs.setGlassFinish(GlassFinish.entries[it]) },
       )
     }
 
@@ -429,17 +858,97 @@ private fun AppearanceTabBody(
 }
 
 @Composable
-private fun HomeAndIconsTabBody(
+private fun IconsCategoryPage(
+  settings: StudioSettings,
+  apps: List<AppEntry>,
+  prefs: LauncherPrefs,
+  appRepo: AppRepository,
+  accentColor: Color,
+  backdrop: Backdrop,
+) {
+  val previewApps = remember(apps) {
+    val preferred = listOf("chatgpt", "chrome", "clock", "youtube", "brave", "settings")
+    val picked = preferred.mapNotNull { key ->
+      apps.firstOrNull { it.packageName.contains(key, true) || it.label.contains(key, true) }
+    }
+    (picked + apps).distinctBy { it.componentKey }.take(4)
+  }
+
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "LIVE ICON PREVIEW", accentColor = accentColor) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.20f))
+            .padding(vertical = 14.dp, horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        previewApps.forEach { entry ->
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            AppIconView(
+              app = entry,
+              appRepo = appRepo,
+              iconLook = settings.iconLook,
+              iconShape = settings.iconShape,
+              accentColor = accentColor,
+              size = 54.dp,
+              backdrop = backdrop,
+              glassFinish = settings.glassFinish,
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(entry.label, color = Color.White.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+    }
+
+    GlassSettingGroupCard(backdrop = backdrop, title = "ICON PACK & GLYPH TUNING", accentColor = accentColor) {
+      SegmentedStudioRow(
+        title = "Icon Pack Look",
+        options = IconLook.entries.map { it.label },
+        selectedIndex = IconLook.entries.indexOf(settings.iconLook),
+        accentColor = accentColor,
+        settings = settings,
+        onSelect = { prefs.setIconLook(IconLook.entries[it]) },
+      )
+      SegmentedStudioRow(
+        title = "Inner Glyph Size (Glass Pack)",
+        badge = settings.iconGlyphSize.label,
+        options = IconGlyphSize.entries.map { it.label },
+        selectedIndex = IconGlyphSize.entries.indexOf(settings.iconGlyphSize),
+        accentColor = accentColor,
+        settings = settings,
+        onSelect = { prefs.setIconGlyphSize(IconGlyphSize.entries[it]) },
+      )
+      SegmentedStudioRow(
+        title = "Icon Shape Geometry",
+        options = IconShapeStyle.entries.map { it.label },
+        selectedIndex = IconShapeStyle.entries.indexOf(settings.iconShape),
+        accentColor = accentColor,
+        settings = settings,
+        onSelect = { prefs.setIconShape(IconShapeStyle.entries[it]) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun HomeAndDockCategoryPage(
   settings: StudioSettings,
   prefs: LauncherPrefs,
   accentColor: Color,
   backdrop: Backdrop,
 ) {
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    GlassSettingGroupCard(backdrop = backdrop, title = "HOME & DOCK ARCHITECTURE", accentColor = accentColor) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "HOME WORKSPACE & DOCK", accentColor = accentColor) {
       SegmentedStudioRow(
         title = "Home Layout Style",
         options = HomeLayoutMode.entries.map { it.label },
@@ -458,32 +967,147 @@ private fun HomeAndIconsTabBody(
         onSelect = { prefs.setHomeWidgetStyle(HomeWidgetStyle.entries[it]) },
       )
       SegmentedStudioRow(
-        title = "Dock Bar Style",
+        title = "Dock Surface Style",
         options = DockSurface.entries.map { it.label },
         selectedIndex = DockSurface.entries.indexOf(settings.dockSurface),
         accentColor = accentColor,
         settings = settings,
         onSelect = { prefs.setDockSurface(DockSurface.entries[it]) },
       )
+      StudioToggleRow(
+        title = "Show Home App Labels",
+        subtitle = "Turn off for a clean iOS / minimal icon-only grid",
+        checked = settings.showHomeLabels,
+        accentColor = accentColor,
+        onCheckedChange = { prefs.setShowHomeLabels(it) },
+      )
     }
 
-    GlassSettingGroupCard(backdrop = backdrop, title = "ICON RENDERING", accentColor = accentColor) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "FREE 4 × 5 HOME PLACEMENT", accentColor = accentColor) {
+      Text(
+        "Hold any app on Home to drag it freely into any of the 20 grid slots, or hold and drag an app straight out of the App Drawer to place it onto Home.",
+        color = Color.White.copy(alpha = 0.74f),
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+      )
+    }
+  }
+}
+
+@Composable
+private fun GesturesCategoryPage(
+  settings: StudioSettings,
+  prefs: LauncherPrefs,
+  accentColor: Color,
+  backdrop: Backdrop,
+) {
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "GESTURES & ANIMATIONS", accentColor = accentColor) {
       SegmentedStudioRow(
-        title = "Icon Look",
-        options = IconLook.entries.map { it.label },
-        selectedIndex = IconLook.entries.indexOf(settings.iconLook),
+        title = "Motion Feel",
+        options = MotionProfile.entries.map { it.label },
+        selectedIndex = MotionProfile.entries.indexOf(settings.motion),
         accentColor = accentColor,
         settings = settings,
-        onSelect = { prefs.setIconLook(IconLook.entries[it]) },
+        onSelect = { prefs.setMotion(MotionProfile.entries[it]) },
       )
       SegmentedStudioRow(
-        title = "Icon Shape Geometry",
-        options = IconShapeStyle.entries.map { it.label },
-        selectedIndex = IconShapeStyle.entries.indexOf(settings.iconShape),
+        title = "Home Swipe Down (Left = Notifs · Right = Control)",
+        options = SwipeDownAction.entries.map { it.label },
+        selectedIndex = SwipeDownAction.entries.indexOf(settings.swipeDownAction),
         accentColor = accentColor,
         settings = settings,
-        onSelect = { prefs.setIconShape(IconShapeStyle.entries[it]) },
+        onSelect = { prefs.setSwipeDownAction(SwipeDownAction.entries[it]) },
       )
+      StudioToggleRow(
+        title = "Double-Tap Empty Home to Lock",
+        subtitle = "Locks the screen cleanly (uses Luci Accessibility)",
+        checked = settings.doubleTapToLock,
+        accentColor = accentColor,
+        onCheckedChange = { prefs.setDoubleTapToLock(it) },
+      )
+      StudioToggleRow(
+        title = "Haptic Ticks",
+        subtitle = "Crisp spring & A–Z Niagara scrubber feedback",
+        checked = settings.haptics,
+        accentColor = accentColor,
+        onCheckedChange = { prefs.setHaptics(it) },
+      )
+    }
+  }
+}
+
+@Composable
+private fun PermissionsCategoryPage(
+  accentColor: Color,
+  backdrop: Backdrop,
+  hasUsageAccess: Boolean,
+  hasAccessibility: Boolean,
+  hasNotifAccess: Boolean,
+  onOpenDefaultHome: () -> Unit,
+  onOpenNotificationAccess: () -> Unit,
+  onOpenUsageAccess: () -> Unit,
+  onOpenAccessibility: () -> Unit,
+  onOpenGameCube: () -> Unit,
+) {
+  Column(
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "SYSTEM PERMISSIONS & VIVO POWER", accentColor = accentColor) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        StudioActionCard(
+          icon = Icons.Rounded.AccessibilityNew,
+          title = "Split Swipe-Down, Recents & Lock",
+          subtitle = "Enables Left=Notifications, Right=Control Center, /recents & double-tap lock",
+          badgeText = if (hasAccessibility) "Active" else "Enable",
+          badgePositive = hasAccessibility,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onOpenAccessibility,
+        )
+        StudioActionCard(
+          icon = Icons.Rounded.NotificationsActive,
+          title = "Live Notification Badges & Feed",
+          subtitle = "Swipe-right-to-dismiss inbox on Left page & app badges",
+          badgeText = if (hasNotifAccess) "Active" else "Enable",
+          badgePositive = hasNotifAccess,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onOpenNotificationAccess,
+        )
+        StudioActionCard(
+          icon = Icons.Rounded.SwapHoriz,
+          title = "Dock Recent Apps Switcher (Usage Access)",
+          subtitle = "Swipe left/right on Luci’s Dock or Search bar to switch recent apps",
+          badgeText = if (hasUsageAccess) "Active" else "Enable",
+          badgePositive = hasUsageAccess,
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onOpenUsageAccess,
+        )
+        StudioActionCard(
+          icon = Icons.Rounded.SportsEsports,
+          title = "Vivo Direct-Drive / Bypass (GameCube)",
+          subtitle = "Global bypass locks to Vivo Ultra Game Mode; add apps here",
+          badgeText = "Open",
+          accentColor = Color(0xFF6EE7B7),
+          backdrop = backdrop,
+          onClick = onOpenGameCube,
+        )
+        StudioActionCard(
+          icon = Icons.Rounded.Home,
+          title = "Default Home & Battery Auto-Start",
+          subtitle = "Pin Luci Launcher as default Home on Vivo T4x",
+          badgeText = "Settings",
+          accentColor = accentColor,
+          backdrop = backdrop,
+          onClick = onOpenDefaultHome,
+        )
+      }
     }
   }
 }
@@ -506,9 +1130,27 @@ private fun FoldersAndAppsTabBody(
   var appSearch by remember { mutableStateOf("") }
 
   Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
+    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
+    GlassSettingGroupCard(backdrop = backdrop, title = "DRAWER BEHAVIOR", accentColor = accentColor) {
+      SegmentedStudioRow(
+        title = "Default Drawer Mode",
+        options = DrawerMode.entries.map { it.label },
+        selectedIndex = DrawerMode.entries.indexOf(settings.defaultDrawerMode),
+        accentColor = accentColor,
+        settings = settings,
+        onSelect = { prefs.setDrawerMode(DrawerMode.entries[it]) },
+      )
+      StudioToggleRow(
+        title = "Auto-Open Keyboard",
+        subtitle = "Pop keyboard immediately when opening App Drawer",
+        checked = settings.autoKeyboardOnSearch,
+        accentColor = accentColor,
+        onCheckedChange = { prefs.setAutoKeyboard(it) },
+      )
+    }
+
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(
         modifier =
@@ -623,7 +1265,6 @@ private fun FoldersAndAppsTabBody(
           Spacer(Modifier.height(10.dp))
         }
 
-        // Mini preview icons + folder color dots + Rename / Edit / Delete actions
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (folderApps.isEmpty()) {
@@ -780,113 +1421,6 @@ private fun FoldersAndAppsTabBody(
 }
 
 @Composable
-private fun ControlsAndOsTabBody(
-  settings: StudioSettings,
-  prefs: LauncherPrefs,
-  accentColor: Color,
-  backdrop: Backdrop,
-  hasUsageAccess: Boolean,
-  hasAccessibility: Boolean,
-  hasNotifAccess: Boolean,
-  onOpenDefaultHome: () -> Unit,
-  onOpenNotificationAccess: () -> Unit,
-  onOpenUsageAccess: () -> Unit,
-  onOpenAccessibility: () -> Unit,
-  onOpenGameCube: () -> Unit,
-) {
-  Column(
-    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    GlassSettingGroupCard(backdrop = backdrop, title = "DRAWER & GESTURE FEEL", accentColor = accentColor) {
-      SegmentedStudioRow(
-        title = "Default Drawer Mode",
-        options = DrawerMode.entries.map { it.label },
-        selectedIndex = DrawerMode.entries.indexOf(settings.defaultDrawerMode),
-        accentColor = accentColor,
-        settings = settings,
-        onSelect = { prefs.setDrawerMode(DrawerMode.entries[it]) },
-      )
-      SegmentedStudioRow(
-        title = "Motion Feel",
-        options = MotionProfile.entries.map { it.label },
-        selectedIndex = MotionProfile.entries.indexOf(settings.motion),
-        accentColor = accentColor,
-        settings = settings,
-        onSelect = { prefs.setMotion(MotionProfile.entries[it]) },
-      )
-      SegmentedStudioRow(
-        title = "Home Swipe Down (Left = Notifs · Right = Control)",
-        options = SwipeDownAction.entries.map { it.label },
-        selectedIndex = SwipeDownAction.entries.indexOf(settings.swipeDownAction),
-        accentColor = accentColor,
-        settings = settings,
-        onSelect = { prefs.setSwipeDownAction(SwipeDownAction.entries[it]) },
-      )
-      StudioToggleRow("Haptic Ticks", "Crisp spring & A–Z wave ticks", settings.haptics, accentColor) {
-        prefs.setHaptics(it)
-      }
-      StudioToggleRow("Auto-Open Keyboard", "Pop keyboard immediately when opening drawer", settings.autoKeyboardOnSearch, accentColor) {
-        prefs.setAutoKeyboard(it)
-      }
-    }
-
-    GlassSettingGroupCard(backdrop = backdrop, title = "SYSTEM PERMISSIONS & VIVO POWER", accentColor = accentColor) {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        StudioActionCard(
-          icon = Icons.Rounded.SwapHoriz,
-          title = "Bottom Dock Quick-Switch (Usage Access)",
-          subtitle = "Swipe left/right on Luci’s Dock or Search bar for real recent apps (OS bottom bar inside other apps stays controlled by Vivo Quickstep)",
-          badgeText = if (hasUsageAccess) "Active" else "Enable",
-          badgePositive = hasUsageAccess,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onClick = onOpenUsageAccess,
-        )
-        StudioActionCard(
-          icon = Icons.Rounded.AccessibilityNew,
-          title = "Split Swipe-Down, Recents & Lock",
-          subtitle = "Enables Left=Notifications, Right=Control Center, /recents & lock gestures",
-          badgeText = if (hasAccessibility) "Active" else "Enable",
-          badgePositive = hasAccessibility,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onClick = onOpenAccessibility,
-        )
-        StudioActionCard(
-          icon = Icons.Rounded.NotificationsActive,
-          title = "Live Notification Badges & Feed",
-          subtitle = "Swipe-right-to-dismiss inbox on Left page & app icon badges",
-          badgeText = if (hasNotifAccess) "Active" else "Enable",
-          badgePositive = hasNotifAccess,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onClick = onOpenNotificationAccess,
-        )
-        StudioActionCard(
-          icon = Icons.Rounded.SportsEsports,
-          title = "Vivo Direct-Drive / Bypass (GameCube)",
-          subtitle = "Global bypass locks to Vivo Ultra Game Mode; add apps here",
-          badgeText = "Open",
-          accentColor = Color(0xFF6EE7B7),
-          backdrop = backdrop,
-          onClick = onOpenGameCube,
-        )
-        StudioActionCard(
-          icon = Icons.Rounded.Home,
-          title = "Default Home & Battery Auto-Start",
-          subtitle = "Pin Luci Launcher as default Home on Vivo T4x",
-          badgeText = "Settings",
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onClick = onOpenDefaultHome,
-        )
-      }
-    }
-  }
-}
-
-@Composable
 private fun GlassSettingGroupCard(
   backdrop: Backdrop,
   title: String,
@@ -898,7 +1432,7 @@ private fun GlassSettingGroupCard(
       Modifier.fillMaxWidth()
         .luciGlass(
           backdrop = backdrop,
-          shape = RoundedCornerShape(22.dp),
+          shape = RoundedCornerShape(24.dp),
           finish = GlassFinish.CRYSTAL,
           role = GlassRole.CARD,
         )

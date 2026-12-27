@@ -51,6 +51,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,6 +89,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -121,6 +123,8 @@ import dev.luci.launcher.ui.components.EditNoteDialog
 import dev.luci.launcher.ui.components.FocusAndWidgetsRightPage
 import dev.luci.launcher.ui.components.GlassDockAndSearch
 import dev.luci.launcher.ui.components.GlassRole
+import dev.luci.launcher.ui.components.LocalIconGlyphScale
+import dev.luci.launcher.ui.components.LocalLiveSystemWallpaper
 import dev.luci.launcher.ui.components.OneUiFolderOverlay
 import dev.luci.launcher.ui.components.QuickToolsSheet
 import dev.luci.launcher.ui.components.RecentSwitcherOverlay
@@ -134,6 +138,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun LuciHomeRoot(
@@ -147,6 +152,7 @@ fun LuciHomeRoot(
   val haptic = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val localView = LocalView.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
 
@@ -254,6 +260,30 @@ fun LuciHomeRoot(
   val calendarPermLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       if (granted) telemetry.refreshLiveExtras()
+    }
+
+  val customWallpaperLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+      if (uri != null) {
+        scope.launch {
+          val saved =
+            withContext(Dispatchers.IO) {
+              runCatching {
+                val outFile = File(context.filesDir, "custom_wallpaper.jpg")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                  outFile.outputStream().use { output -> input.copyTo(output) }
+                  true
+                } ?: false
+              }.getOrDefault(false)
+            }
+          if (saved) {
+            prefs.setCustomWallpaperVersion(System.currentTimeMillis())
+            Toast.makeText(context, "Custom photo wallpaper applied!", Toast.LENGTH_SHORT).show()
+          } else {
+            Toast.makeText(context, "Could not load selected image", Toast.LENGTH_SHORT).show()
+          }
+        }
+      }
     }
 
   val widgetConfigLauncher =
@@ -468,6 +498,25 @@ fun LuciHomeRoot(
     }
   }
 
+  // Sync Android system / live wallpaper parallax (e.g. Doodle) with horizontal page swipes
+  LaunchedEffect(pagerState.currentPage, pagerState.currentPageOffsetFraction, settings.backdrop) {
+    if (settings.backdrop == BackdropStyle.PHONE) {
+      val token = localView.windowToken
+      if (token != null) {
+        runCatching {
+          val wm = WallpaperManager.getInstance(context)
+          wm.setWallpaperOffsetSteps(0.5f, 1f)
+          val xFraction = ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / 2f).coerceIn(0f, 1f)
+          wm.setWallpaperOffsets(token, xFraction, 0.5f)
+        }
+      }
+    }
+  }
+
+  CompositionLocalProvider(
+    LocalIconGlyphScale provides settings.iconGlyphSize.scaleMultiplier,
+    LocalLiveSystemWallpaper provides (settings.backdrop == BackdropStyle.PHONE),
+  ) {
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
@@ -476,6 +525,7 @@ fun LuciHomeRoot(
       accentColor = accentColor,
       motion = settings.motion,
       backdrop = backdrop,
+      customWallpaperVersion = settings.customWallpaperVersion,
     )
 
     // Interactive 1:1 Home Surface — zero recomposition during finger drag!
@@ -523,7 +573,7 @@ fun LuciHomeRoot(
                     val now = System.currentTimeMillis()
                     if (now - lastTapMs <= doubleTapMs) {
                       lastTapMs = 0L
-                      if (!homeEditMode) {
+                      if (!homeEditMode && settings.doubleTapToLock) {
                         if (!LuciAccessibilityService.lockScreen()) {
                           Toast.makeText(context, "Enable Luci Accessibility in Settings for double-tap lock", Toast.LENGTH_SHORT).show()
                         }
@@ -1107,15 +1157,24 @@ fun LuciHomeRoot(
         hasUsageAccess = hasUsageAccess,
         hasAccessibility = LuciAccessibilityService.isConnected(),
         hasNotifAccess = LuciNotificationService.isEnabled(context),
+        onPickCustomWallpaper = { customWallpaperLauncher.launch("image/*") },
+        onOpenDoodleOrLiveWallpaper = { executeAction("doodle_wallpaper") },
+        onOpenSystemWallpaperPicker = { executeAction("wallpaper") },
         onSyncSystemWallpaper = {
           scope.launch {
-            val resId =
-              if (settings.backdrop == BackdropStyle.DUSK) R.drawable.luci_dusk
-              else R.drawable.luci_prism
             val ok =
               withContext(Dispatchers.IO) {
                 runCatching {
-                  val bmp = BitmapFactory.decodeResource(context.resources, resId) ?: return@runCatching false
+                  val bmp =
+                    if (settings.backdrop == BackdropStyle.CUSTOM) {
+                      val file = File(context.filesDir, "custom_wallpaper.jpg")
+                      if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+                    } else {
+                      val resId =
+                        if (settings.backdrop == BackdropStyle.DUSK) R.drawable.luci_dusk
+                        else R.drawable.luci_prism
+                      BitmapFactory.decodeResource(context.resources, resId)
+                    } ?: return@runCatching false
                   WallpaperManager.getInstance(context).setBitmap(bmp)
                   true
                 }.getOrDefault(false)
@@ -1286,6 +1345,7 @@ fun LuciHomeRoot(
       onSave = { prefs.setPinnedNote(it) },
       onDismiss = { editingNote = false },
     )
+  }
   }
 }
 

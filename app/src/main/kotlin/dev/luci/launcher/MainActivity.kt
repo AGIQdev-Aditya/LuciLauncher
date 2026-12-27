@@ -1,7 +1,9 @@
 package dev.luci.launcher
 
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -27,6 +29,8 @@ class MainActivity : ComponentActivity() {
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
     )
+    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
 
     prefs = LauncherPrefs(this)
     appRepo = AppRepository(this)

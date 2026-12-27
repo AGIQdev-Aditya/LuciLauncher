@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +64,8 @@ fun IconShapeStyle.toComposeShape(): CornerBasedShape =
     IconShapeStyle.IOS_ROUNDED -> RoundedCornerShape(23)
     IconShapeStyle.CIRCLE -> CircleShape
   }
+
+val LocalIconGlyphScale = compositionLocalOf { 1.14f }
 
 private sealed interface SculptedGlassGlyph {
   data object CameraLens : SculptedGlassGlyph
@@ -113,6 +117,7 @@ fun AppIconView(
   modifier: Modifier = Modifier,
 ) {
   val isClearGlass = iconLook == IconLook.CLEAR_GLASS
+  val glyphScale = LocalIconGlyphScale.current
   val sculptedGlyph = remember(app.componentKey, isClearGlass) {
     if (isClearGlass) resolveSculptedGlassGlyph(app) else null
   }
@@ -190,9 +195,11 @@ fun AppIconView(
         when (sculptedGlyph) {
           SculptedGlassGlyph.CameraLens -> {
             // Layered 3D glass camera lens matching iOS 26 Camera icon
+            val lensOuter = (0.64f * glyphScale).coerceIn(0.56f, 0.76f)
+            val lensInner = (0.34f * glyphScale).coerceIn(0.28f, 0.42f)
             Box(
               modifier =
-                Modifier.size(size * 0.64f)
+                Modifier.size(size * lensOuter)
                   .clip(CircleShape)
                   .background(
                     Brush.radialGradient(
@@ -204,7 +211,7 @@ fun AppIconView(
             ) {
               Box(
                 modifier =
-                  Modifier.size(size * 0.34f)
+                  Modifier.size(size * lensInner)
                     .clip(CircleShape)
                     .background(
                       Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.38f)))
@@ -215,17 +222,19 @@ fun AppIconView(
           SculptedGlassGlyph.LiveCalendar -> {
             val weekday = remember { SimpleDateFormat("EEE", Locale.getDefault()).format(Date()) }
             val day = remember { SimpleDateFormat("d", Locale.getDefault()).format(Date()) }
+            val textScale = glyphScale.coerceIn(0.86f, 1.15f)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Text(weekday, color = Color.White.copy(alpha = 0.78f), fontSize = (size.value * 0.19f).sp, fontWeight = FontWeight.SemiBold)
-              Text(day, color = Color.White.copy(alpha = 0.96f), fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Medium)
+              Text(weekday, color = Color.White.copy(alpha = 0.78f), fontSize = (size.value * 0.19f * textScale).sp, fontWeight = FontWeight.SemiBold)
+              Text(day, color = Color.White.copy(alpha = 0.96f), fontSize = (size.value * 0.36f * textScale).sp, fontWeight = FontWeight.Medium)
             }
           }
           is SculptedGlassGlyph.VectorIcon -> {
+            val vectorFraction = (0.58f * glyphScale).coerceIn(0.48f, 0.70f)
             Icon(
               imageVector = sculptedGlyph.icon,
               contentDescription = app.label,
               tint = Color.White.copy(alpha = 0.93f),
-              modifier = Modifier.size(size * 0.54f),
+              modifier = Modifier.size(size * vectorFraction),
             )
           }
         }
@@ -234,12 +243,15 @@ fun AppIconView(
         val activeBmp = if (isClearGlass) glassAsset?.bitmap else bitmap
         if (activeBmp != null) {
           val extractedLayer = isClearGlass && (glassAsset?.isLayerExtracted == true)
+          val imgScale = if (extractedLayer) glyphScale.coerceIn(0.86f, 1.14f) else 1f
           Image(
             bitmap = activeBmp,
             contentDescription = app.label,
             modifier =
-              if (extractedLayer) Modifier.fillMaxSize().padding(size * 0.05f)
-              else Modifier.fillMaxSize(),
+              Modifier.fillMaxSize().graphicsLayer {
+                scaleX = imgScale
+                scaleY = imgScale
+              },
             contentScale = ContentScale.Crop,
             alpha =
               when {

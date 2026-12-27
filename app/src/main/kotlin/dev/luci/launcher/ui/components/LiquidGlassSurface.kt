@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -42,6 +43,8 @@ enum class GlassRole {
   OVERLAY,
   ICON,
 }
+
+val LocalLiveSystemWallpaper = compositionLocalOf { false }
 
 private const val BUBBLE_DOME_SHADER = """
 uniform shader content;
@@ -460,10 +463,21 @@ fun Modifier.luciGlass(
       }
   }
 
+  val overLiveSystem = LocalLiveSystemWallpaper.current
+  val effectiveTint =
+    if (!overLiveSystem) tintColor
+    else
+      when (role) {
+        GlassRole.ICON -> Color(0x360C1628)
+        GlassRole.LENS -> Color(0x3E0B1526)
+        GlassRole.CARD -> Color(0x4E0A1220)
+        GlassRole.OVERLAY -> Color(0x6C08101E)
+      }
+
   return luciLiquidGlass(
     backdrop = backdrop,
     shape = shape,
-    tintColor = tintColor,
+    tintColor = effectiveTint,
     useBubbleDome = isBubble,
     blurRadius = blurDp,
     refractionHeight = refractionHeightDp,
