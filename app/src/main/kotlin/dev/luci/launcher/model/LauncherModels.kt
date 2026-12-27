@@ -8,10 +8,12 @@ import kotlinx.serialization.Serializable
 enum class BackdropStyle(val label: String) {
   PRISM("Prism"),
   DUSK("Dusk"),
+  DOODLE_NOIR("Doodle Noir"),
+  DOODLE_FLOW("Doodle Flow"),
   ORBIT("Orbit"),
   DOT_FIELD("Dots"),
   CUSTOM("My Photo"),
-  PHONE("Live / System"),
+  PHONE("System Live"),
 }
 
 @Serializable

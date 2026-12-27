@@ -468,10 +468,10 @@ fun Modifier.luciGlass(
     if (!overLiveSystem) tintColor
     else
       when (role) {
-        GlassRole.ICON -> Color(0x360C1628)
-        GlassRole.LENS -> Color(0x3E0B1526)
-        GlassRole.CARD -> Color(0x4E0A1220)
-        GlassRole.OVERLAY -> Color(0x6C08101E)
+        GlassRole.ICON -> Color(0x26FFFFFF)
+        GlassRole.LENS -> Color(0x24FFFFFF)
+        GlassRole.CARD -> Color(0x2C111B2E)
+        GlassRole.OVERLAY -> Color(0x520B1324)
       }
 
   return luciLiquidGlass(
@@ -479,7 +479,8 @@ fun Modifier.luciGlass(
     shape = shape,
     tintColor = effectiveTint,
     useBubbleDome = isBubble,
-    blurRadius = blurDp,
+    useExternalGloss = overLiveSystem,
+    blurRadius = if (overLiveSystem) 0.dp else blurDp,
     refractionHeight = refractionHeightDp,
     refractionAmount = refractionAmountDp,
     domeBulge = domeBulgeDp,
@@ -487,8 +488,8 @@ fun Modifier.luciGlass(
     causticBoost = causticBoost,
     depthEffect = depthEffect,
     chromaticAberration = chromaticAberration,
-    highlightWidth = highlightWidth,
-    highlightAlpha = highlightAlpha,
+    highlightWidth = if (overLiveSystem) (highlightWidth + 0.3.dp) else highlightWidth,
+    highlightAlpha = if (overLiveSystem) 0.98f else highlightAlpha,
     shadowRadius = shadowRadius,
     shadowAlpha = shadowAlpha,
     pressedScale = pressedScale,
@@ -506,6 +507,7 @@ fun Modifier.luciLiquidGlass(
   shape: CornerBasedShape = RoundedCornerShape(24.dp),
   tintColor: Color = Color(0x200D1626),
   useBubbleDome: Boolean = false,
+  useExternalGloss: Boolean = false,
   blurRadius: Dp = 10.dp,
   refractionHeight: Dp = 12.dp,
   refractionAmount: Dp = 26.dp,
@@ -589,6 +591,22 @@ fun Modifier.luciLiquidGlass(
           color = Color.Black.copy(alpha = shadowAlpha),
         )
       },
-      onDrawSurface = { drawRect(tintColor) },
+      onDrawSurface = {
+        drawRect(tintColor)
+        if (useExternalGloss) {
+          // Optical glass dome sheen over external OS Live Wallpaper (where shader cannot sample external pixels)
+          drawRect(
+            Brush.linearGradient(
+              colors = listOf(
+                Color.White.copy(alpha = 0.28f),
+                Color.White.copy(alpha = 0.03f),
+                Color.White.copy(alpha = 0.16f),
+              ),
+              start = androidx.compose.ui.geometry.Offset.Zero,
+              end = androidx.compose.ui.geometry.Offset(size.width, size.height),
+            )
+          )
+        }
+      },
     )
 }

@@ -17,12 +17,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -44,6 +50,7 @@ fun BackdropArt(
   motion: MotionProfile,
   backdrop: LayerBackdrop,
   customWallpaperVersion: Long = 0L,
+  pageProgress: Float = 0.5f,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -117,6 +124,159 @@ fun BackdropArt(
                   1f to Color(0x88030A16),
                 )
               )
+          )
+        }
+      }
+
+      BackdropStyle.DOODLE_NOIR -> {
+        val shift = (pageProgress - 0.5f) * 2f // -1f..1f across the 3 Home pages
+        Canvas(Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
+          val px = shift * w * 0.14f
+
+          drawRect(Color(0xFF16161A))
+
+          // Deep charcoal sweeping pill outline (tilted) with parallax
+          rotate(degrees = -24f + shift * 6f, pivot = Offset(w * 0.62f + px * 0.5f, h * 0.22f)) {
+            drawRoundRect(
+              color = Color(0xFF282830),
+              topLeft = Offset(w * 0.44f + px * 0.5f, h * 0.10f),
+              size = Size(w * 0.34f, h * 0.17f),
+              cornerRadius = CornerRadius(42.dp.toPx(), 42.dp.toPx()),
+              style = Stroke(width = 3.dp.toPx()),
+            )
+          }
+
+          // Top-left chunky dark arch with coral terminal cap (classic Doodle Noir cue)
+          drawArc(
+            color = Color(0xFF0A0A0D),
+            startAngle = 110f,
+            sweepAngle = 135f,
+            useCenter = false,
+            topLeft = Offset(-w * 0.16f + px * 0.8f, h * 0.16f),
+            size = Size(w * 0.46f, h * 0.24f),
+            style = Stroke(width = 24.dp.toPx(), cap = StrokeCap.Round),
+          )
+          drawCircle(
+            color = Color(0xFFFF7A52),
+            radius = 12.dp.toPx(),
+            center = Offset(w * 0.23f + px * 0.8f, h * 0.235f),
+          )
+
+          // Mint target dot upper right
+          drawCircle(
+            color = Color(0xFFA7D7B8),
+            radius = 16.dp.toPx(),
+            center = Offset(w * 0.72f - px * 0.6f, h * 0.15f),
+          )
+          drawCircle(
+            color = Color(0xFF121216),
+            radius = 4.5.dp.toPx(),
+            center = Offset(w * 0.72f - px * 0.6f, h * 0.15f),
+          )
+
+          // Central orbital ring + dual-tone moon (moves with swipe parallax)
+          val ringCenter = Offset(w * 0.58f + px * 1.15f, h * 0.49f)
+          val ringR = w * 0.15f
+          drawCircle(
+            color = Color(0xFF0A0A0D),
+            radius = ringR,
+            center = ringCenter,
+            style = Stroke(width = 4.dp.toPx()),
+          )
+          val moonCenter = Offset(ringCenter.x + ringR * 0.72f, ringCenter.y + ringR * 0.68f)
+          drawCircle(color = Color(0xFF9F96E8), radius = 24.dp.toPx(), center = moonCenter)
+          drawArc(
+            color = Color(0xFF0D0D10),
+            startAngle = 145f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = moonCenter - Offset(24.dp.toPx(), 24.dp.toPx()),
+            size = Size(48.dp.toPx(), 48.dp.toPx()),
+          )
+
+          // Lower bold geometric strokes behind Dock & icons for crisp Liquid Glass bending
+          drawLine(
+            color = Color(0xFF09090C),
+            start = Offset(w * 0.08f + px * 0.9f, h * 0.77f),
+            end = Offset(w * 0.36f + px * 0.9f, h * 0.64f),
+            strokeWidth = 26.dp.toPx(),
+            cap = StrokeCap.Round,
+          )
+          drawCircle(
+            color = accentColor,
+            radius = 12.dp.toPx(),
+            center = Offset(w * 0.18f + px * 0.9f, h * 0.785f),
+          )
+          drawLine(
+            color = Color(0xFFE7C7BE),
+            start = Offset(w * 0.46f - px * 0.7f, h * 0.76f),
+            end = Offset(w * 0.62f - px * 0.7f, h * 0.87f),
+            strokeWidth = 24.dp.toPx(),
+            cap = StrokeCap.Butt,
+          )
+          drawLine(
+            color = Color(0xFF09090C),
+            start = Offset(w * 0.62f - px * 0.7f, h * 0.87f),
+            end = Offset(w * 0.76f - px * 0.7f, h * 0.96f),
+            strokeWidth = 24.dp.toPx(),
+            cap = StrokeCap.Round,
+          )
+        }
+      }
+
+      BackdropStyle.DOODLE_FLOW -> {
+        val shift = (pageProgress - 0.5f) * 2f
+        Canvas(Modifier.fillMaxSize()) {
+          val w = size.width
+          val h = size.height
+          val px = shift * w * 0.18f
+
+          // Rich Material You layered geometric curves inspired by Doodle
+          drawRect(Color(0xFF1E2B48))
+
+          drawCircle(
+            color = Color(0xFFE5BA53),
+            radius = w * 0.68f,
+            center = Offset(w * 0.12f + px * 0.7f, h * 0.24f),
+          )
+          drawCircle(
+            color = Color(0xFF285594),
+            radius = w * 0.58f,
+            center = Offset(w * 0.92f - px * 0.9f, h * 0.34f),
+          )
+
+          val swoop =
+            Path().apply {
+              moveTo(-w * 0.2f, h * 0.36f)
+              cubicTo(w * 0.35f + px, h * 0.28f, w * 0.55f + px, h * 0.58f, w * 1.25f, h * 0.48f)
+              lineTo(w * 1.25f, h * 1.1f)
+              lineTo(-w * 0.2f, h * 1.1f)
+              close()
+            }
+          drawPath(swoop, color = Color(0xFFA8574A))
+
+          drawCircle(
+            color = Color(0xFF7D5D49),
+            radius = w * 0.62f,
+            center = Offset(w * 0.26f + px * 1.1f, h * 0.66f),
+          )
+
+          drawArc(
+            color = Color(0xFF0A0D14),
+            startAngle = 195f,
+            sweepAngle = 120f,
+            useCenter = false,
+            topLeft = Offset(w * 0.18f - px * 0.6f, h * 0.08f),
+            size = Size(w * 0.95f, h * 0.55f),
+            style = Stroke(width = 36.dp.toPx(), cap = StrokeCap.Round),
+          )
+
+          drawCircle(
+            color = Color(0xFFB38677),
+            radius = w * 0.48f,
+            center = Offset(w * 0.76f - px * 0.8f, h * 0.88f),
           )
         }
       }
@@ -244,7 +404,12 @@ fun BackdropArt(
             Image(
               bitmap = it,
               contentDescription = "Custom Wallpaper",
-              modifier = Modifier.fillMaxSize(),
+              modifier =
+                Modifier.fillMaxSize().graphicsLayer {
+                  scaleX = 1.08f
+                  scaleY = 1.08f
+                  translationX = (0.5f - pageProgress) * size.width * 0.06f
+                },
               contentScale = ContentScale.Crop,
             )
             Box(

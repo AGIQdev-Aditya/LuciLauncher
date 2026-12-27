@@ -485,9 +485,11 @@ private fun SettingsMainMenu(
     mapOf(
       SettingsCategory.WALLPAPER to
         when (settings.backdrop) {
-          BackdropStyle.CUSTOM -> "My Photo · Liquid Glass Active"
-          BackdropStyle.PHONE -> "Live / System (Doodle Parallax Ready)"
-          else -> "${settings.backdrop.label} · Tap for Photo or Doodle"
+          BackdropStyle.CUSTOM -> "My Photo · 100% Liquid Glass"
+          BackdropStyle.DOODLE_NOIR -> "Doodle Noir · 100% Liquid Glass + Parallax"
+          BackdropStyle.DOODLE_FLOW -> "Doodle Flow · 100% Liquid Glass + Parallax"
+          BackdropStyle.PHONE -> "System Live (External app · no pixel refraction)"
+          else -> "${settings.backdrop.label} · Tap for Doodle or My Photo"
         },
       SettingsCategory.GLASS_THEME to
         "${settings.glassFinish.label} Glass · ${settings.accent.label} · ${settings.clockStyle.label} Clock",
@@ -684,10 +686,10 @@ private fun WallpaperCategoryPage(
 
         StudioActionCard(
           icon = Icons.Rounded.Animation,
-          title = "Live / Doodle Wallpaper Mode",
+          title = "External Live Wallpaper App (Doodle)",
           subtitle =
-            if (settings.backdrop == BackdropStyle.PHONE) "Active — Doodle & system live wallpaper shows natively with swipe parallax"
-            else "Makes Home transparent so Doodle / system wallpaper shines through",
+            if (settings.backdrop == BackdropStyle.PHONE) "Active — external live apps render behind Android, so shaders cannot refract their pixels. Use Doodle Noir / Flow below for full Liquid Glass."
+            else "Runs external live wallpaper app (note: Android isolates live wallpaper pixels from Liquid Glass bending)",
           badgeText = if (settings.backdrop == BackdropStyle.PHONE) "Active" else "Activate",
           badgePositive = settings.backdrop == BackdropStyle.PHONE,
           accentColor = Color(0xFF38BDF8),
@@ -741,6 +743,8 @@ private fun WallpaperCategoryPage(
             when (style) {
               BackdropStyle.PRISM -> listOf(Color(0xFF4F46E5), Color(0xFFEC4899), Color(0xFFF59E0B))
               BackdropStyle.DUSK -> listOf(Color(0xFF1E3A5F), Color(0xFFFF6B45))
+              BackdropStyle.DOODLE_NOIR -> listOf(Color(0xFF16161A), Color(0xFFFF7A52), Color(0xFFA7D7B8))
+              BackdropStyle.DOODLE_FLOW -> listOf(Color(0xFFE5BA53), Color(0xFF285594), Color(0xFFA8574A))
               BackdropStyle.ORBIT -> listOf(Color(0xFF1F1C36), Color(0xFF8ACAFF))
               BackdropStyle.DOT_FIELD -> listOf(Color(0xFF111318), Color(0xFF6EE7B7))
               BackdropStyle.CUSTOM -> listOf(Color(0xFF0EA5E9), Color(0xFFEC4899))

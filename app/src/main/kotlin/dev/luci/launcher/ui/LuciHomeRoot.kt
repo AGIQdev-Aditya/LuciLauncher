@@ -520,12 +520,15 @@ fun LuciHomeRoot(
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val screenHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
 
+    val pageProgress = ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / 2f).coerceIn(0f, 1f)
+
     BackdropArt(
       style = settings.backdrop,
       accentColor = accentColor,
       motion = settings.motion,
       backdrop = backdrop,
       customWallpaperVersion = settings.customWallpaperVersion,
+      pageProgress = pageProgress,
     )
 
     // Interactive 1:1 Home Surface — zero recomposition during finger drag!
