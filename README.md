@@ -4,6 +4,14 @@ A fast, **5-OS Hybrid Android Home Launcher** fusing **iOS 26 Liquid Glass optic
 
 ---
 
+## Screenshots
+
+| Center Home (`Prism` + Bubble Glass) | `Doodle Flow` + Swipe Parallax | Left Smart Panel (Power & Notifs) | Niagara Wave Drawer | One UI-Style Settings |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Center Home](docs/screenshots/home_prism.jpg) | ![Doodle Flow](docs/screenshots/home_doodle_flow.jpg) | ![Left Smart Panel](docs/screenshots/left_smart_panel.jpg) | ![Niagara Drawer](docs/screenshots/niagara_drawer.jpg) | ![One UI Settings](docs/screenshots/oneui_settings.jpg) |
+
+---
+
 ## Install (APK Download — No Android Studio Needed)
 
 1. Open the **[Releases](https://github.com/AGIQdev-Aditya/LuciLauncher/releases/latest)** page on your Android phone.
@@ -59,3 +67,9 @@ cd LuciLauncher
 ./gradlew testDebugUnitTest assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
+
+---
+
+## License
+
+Licensed under the [MIT License](LICENSE).
