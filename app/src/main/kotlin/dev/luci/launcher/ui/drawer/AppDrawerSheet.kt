@@ -9,6 +9,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +84,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -111,6 +114,7 @@ import dev.luci.launcher.search.CommandEngine
 import dev.luci.launcher.ui.components.AppIconView
 import dev.luci.launcher.ui.components.GlassRole
 import dev.luci.launcher.ui.components.luciGlass
+import dev.luci.launcher.ui.components.luciLiquidGlass
 import dev.luci.launcher.ui.components.luciPress
 import kotlin.math.abs
 import kotlin.math.exp
@@ -205,6 +209,7 @@ fun AppDrawerSheet(
   }
 
   val sheetShape = remember { RoundedCornerShape(0.dp) }
+  val plateauShape = remember { RoundedCornerShape(28.dp) }
   Column(
     modifier =
       Modifier.fillMaxSize()
@@ -213,23 +218,37 @@ fun AppDrawerSheet(
           shape = { sheetShape },
           effects = {
             vibrancy()
-            blur(56.dp.toPx(), TileMode.Mirror)
+            blur(40.dp.toPx(), TileMode.Mirror)
           },
           onDrawSurface = {
-            drawRect(Color(0x44101C32))
-            drawRect(Color(0x22FFFFFF))
+            drawRect(Color(0x36101C32))
+            drawRect(Color(0x1CFFFFFF))
           },
         )
         .nestedScroll(pullDownNestedScroll)
         .statusBarsPadding()
         .navigationBarsPadding()
         .imePadding()
-        .padding(horizontal = 16.dp)
+        .padding(horizontal = 10.dp, vertical = 4.dp)
   ) {
-    // Swipe-down header area (always pulls drawer smoothly down to Home!)
+    // 1. iPhone 17 Pro Top Plateau Block (Chevron + Mode Switcher + Search Capsule)
     Column(
       modifier =
         Modifier.fillMaxWidth()
+          .luciLiquidGlass(
+            backdrop = backdrop,
+            shape = plateauShape,
+            tintColor = Color(0x28FFFFFF),
+            useBubbleDome = false,
+            blurRadius = 26.dp,
+            refractionHeight = 14.dp,
+            refractionAmount = 22.dp,
+            chromaticAberration = true,
+            highlightWidth = 0.7.dp,
+            highlightAlpha = 0.56f,
+            shadowRadius = 14.dp,
+            shadowAlpha = 0.14f,
+          )
           .pointerInput(Unit) {
             var lastVel = 0f
             detectVerticalDragGestures(
@@ -249,9 +268,8 @@ fun AppDrawerSheet(
               onDragCancel = { onDragReleaseVelocityY(0f) },
             )
           }
+          .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 12.dp)
     ) {
-      Spacer(Modifier.height(6.dp))
-
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +336,7 @@ fun AppDrawerSheet(
           if (query.isEmpty()) {
             Text(
               text = "Search apps, =math, /commands",
-              color = Color.White.copy(alpha = 0.56f),
+              color = Color.White.copy(alpha = 0.62f),
               fontSize = 14.sp,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -359,23 +377,23 @@ fun AppDrawerSheet(
           Row(
             modifier =
               Modifier.clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
+                .background(Color.White.copy(alpha = 0.12f))
                 .clickable { query = "/" }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Icon(Icons.Rounded.Terminal, null, tint = accentColor, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
-            Text("Cmds", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("Cmds", color = Color.White.copy(alpha = 0.90f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
           }
         }
       }
     }
 
-    // Most Frequently Used compact chips
+    // Floating channel between the 2 frosted blocks (Frequent App Chips + Search Results)
     AnimatedVisibility(visible = query.isBlank() && topFrequentApps.isNotEmpty()) {
       LazyRow(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         items(topFrequentApps, key = { "freq_${it.componentKey}" }) { app ->
@@ -418,7 +436,7 @@ fun AppDrawerSheet(
     // Math / Command hits
     AnimatedVisibility(visible = commandHits.isNotEmpty()) {
       Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         commandHits.forEach { hit ->
@@ -483,44 +501,67 @@ fun AppDrawerSheet(
 
     Spacer(Modifier.height(8.dp))
 
-    when {
-      query.isNotBlank() || settings.defaultDrawerMode == DrawerMode.NIAGARA_WAVE ->
-        NiagaraWaveList(
-          apps = filteredApps,
-          badgeCounts = badgeCounts,
-          showWaveRail = query.isBlank(),
-          settings = settings,
-          appRepo = appRepo,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onLaunchApp = onLaunchApp,
-          onLongPressApp = onLongPressApp,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
-      settings.defaultDrawerMode == DrawerMode.GRID_AZ ->
-        AzWaveAppGrid(
-          apps = filteredApps,
-          badgeCounts = badgeCounts,
-          settings = settings,
-          appRepo = appRepo,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onLaunchApp = onLaunchApp,
-          onLongPressApp = onLongPressApp,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
-      else ->
-        IosAppLibraryGrid(
-          apps = visibleApps,
-          badgeCounts = badgeCounts,
-          settings = settings,
-          appRepo = appRepo,
-          accentColor = accentColor,
-          backdrop = backdrop,
-          onLaunchApp = onLaunchApp,
-          onLongPressApp = onLongPressApp,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-        )
+    // 2. iPhone 17 Pro Lower Ceramic/Frosted Inlay Plateau Block (Houses App Drawer Content)
+    Box(
+      modifier =
+        Modifier.weight(1f)
+          .fillMaxWidth()
+          .luciLiquidGlass(
+            backdrop = backdrop,
+            shape = plateauShape,
+            tintColor = Color(0x24FFFFFF),
+            useBubbleDome = false,
+            blurRadius = 32.dp,
+            refractionHeight = 14.dp,
+            refractionAmount = 22.dp,
+            chromaticAberration = true,
+            highlightWidth = 0.65.dp,
+            highlightAlpha = 0.50f,
+            shadowRadius = 16.dp,
+            shadowAlpha = 0.16f,
+          )
+          .clip(plateauShape)
+          .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+      when {
+        query.isNotBlank() || settings.defaultDrawerMode == DrawerMode.NIAGARA_WAVE ->
+          NiagaraWaveList(
+            apps = filteredApps,
+            badgeCounts = badgeCounts,
+            showWaveRail = query.isBlank(),
+            settings = settings,
+            appRepo = appRepo,
+            accentColor = accentColor,
+            backdrop = backdrop,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            modifier = Modifier.fillMaxSize(),
+          )
+        settings.defaultDrawerMode == DrawerMode.GRID_AZ ->
+          AzWaveAppGrid(
+            apps = filteredApps,
+            badgeCounts = badgeCounts,
+            settings = settings,
+            appRepo = appRepo,
+            accentColor = accentColor,
+            backdrop = backdrop,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            modifier = Modifier.fillMaxSize(),
+          )
+        else ->
+          IosAppLibraryGrid(
+            apps = visibleApps,
+            badgeCounts = badgeCounts,
+            settings = settings,
+            appRepo = appRepo,
+            accentColor = accentColor,
+            backdrop = backdrop,
+            onLaunchApp = onLaunchApp,
+            onLongPressApp = onLongPressApp,
+            modifier = Modifier.fillMaxSize(),
+          )
+      }
     }
   }
 }
@@ -592,9 +633,15 @@ private fun NiagaraWaveList(
 
   var activeLetter by remember { mutableStateOf<Char?>(null) }
   var thumbY by remember { mutableFloatStateOf(-1f) }
+  var pullLeftPx by remember { mutableFloatStateOf(0f) }
   var railHeight by remember { mutableFloatStateOf(1f) }
+  var boxWidthPx by remember { mutableFloatStateOf(1f) }
+  val density = LocalDensity.current
+  val railWidthPx = with(density) { 40.dp.toPx() }
+  val maxPullPx = (boxWidthPx * 0.48f).coerceAtLeast(with(density) { 170.dp.toPx() })
+  val pullFraction = if (thumbY >= 0f) (pullLeftPx / maxPullPx).coerceIn(0f, 1f) else 0f
 
-  Box(modifier = modifier) {
+  Box(modifier = modifier.onSizeChanged { boxWidthPx = it.width.toFloat().coerceAtLeast(1f) }) {
     if (apps.isEmpty()) {
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text("No matching apps", color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp)
@@ -602,7 +649,7 @@ private fun NiagaraWaveList(
     } else {
       LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp, end = if (showWaveRail) 36.dp else 0.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp, end = if (showWaveRail) 38.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxSize(),
       ) {
@@ -612,20 +659,21 @@ private fun NiagaraWaveList(
           val isSectionHead = index == 0 || letter != prevLetter
           val isActiveLetter = activeLetter == letter
 
-          // Signature Niagara wave bulge on matching row when dragging the alphabet rail!
+          // Signature Niagara wave bulge + transparent Liquid Glass highlight (zero flat orange fill!)
           val rowShift by animateDpAsState(
-            targetValue = if (isActiveLetter) 14.dp else 0.dp,
+            targetValue = if (isActiveLetter) 12.dp else 0.dp,
             animationSpec = spring(dampingRatio = 0.68f, stiffness = 620f),
             label = "NiagaraRowPop",
           )
           val rowScale by animateFloatAsState(
-            targetValue = if (isActiveLetter) 1.04f else 1f,
+            targetValue = if (isActiveLetter) 1.03f else 1f,
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 600f),
             label = "NiagaraRowScale",
           )
 
           val view = LocalView.current
           val bounds = remember { Rect() }
+          val activeRowShape = RoundedCornerShape(18.dp)
 
           Row(
             modifier =
@@ -635,8 +683,18 @@ private fun NiagaraWaveList(
                   scaleX = rowScale
                   scaleY = rowScale
                 }
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (isActiveLetter) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                .then(
+                  if (isActiveLetter) {
+                    Modifier.luciGlass(
+                      backdrop = backdrop,
+                      shape = activeRowShape,
+                      finish = GlassFinish.CRYSTAL,
+                      role = GlassRole.LENS,
+                    )
+                  } else {
+                    Modifier.clip(activeRowShape)
+                  }
+                )
                 .onGloballyPositioned { coords ->
                   val pos = coords.positionInRoot()
                   bounds.set(pos.x.toInt(), pos.y.toInt(), pos.x.toInt() + coords.size.width, pos.y.toInt() + coords.size.height)
@@ -654,7 +712,7 @@ private fun NiagaraWaveList(
               if (isSectionHead) {
                 Text(
                   text = letter.toString(),
-                  color = if (isActiveLetter) accentColor else Color.White.copy(alpha = 0.42f),
+                  color = if (isActiveLetter) Color.White else Color.White.copy(alpha = 0.48f),
                   fontSize = 12.sp,
                   fontWeight = FontWeight.Bold,
                 )
@@ -699,49 +757,57 @@ private fun NiagaraWaveList(
       }
     }
 
-    // Gaussian Smooth Wave A-Z Alphabet Rail
+    // Authentic Niagara A-Z Alphabet Rail: tracks BOTH X-pull left across screen & Y-scrub smoothly!
     if (showWaveRail && letters.isNotEmpty()) {
       Box(
         modifier =
           Modifier.align(Alignment.CenterEnd)
-            .fillMaxHeight(0.88f)
-            .width(34.dp)
+            .fillMaxHeight(0.90f)
+            .width(40.dp)
             .onSizeChanged { railHeight = it.height.toFloat().coerceAtLeast(1f) }
-            .pointerInput(letters) {
-              detectVerticalDragGestures(
-                onDragStart = { offset ->
-                  thumbY = offset.y.coerceIn(0f, railHeight)
-                  val idx = ((thumbY / railHeight) * letters.size).toInt().coerceIn(0, letters.lastIndex)
-                  val letter = letters[idx]
-                  if (activeLetter != letter) {
-                    activeLetter = letter
-                    if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    firstIndexByLetter[letter]?.let { target -> scope.launch { listState.scrollToItem(target) } }
+            .pointerInput(letters, boxWidthPx) {
+              awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                thumbY = down.position.y.coerceIn(0f, railHeight)
+                pullLeftPx = (railWidthPx - down.position.x).coerceIn(0f, maxPullPx)
+                val maxIdx = (letters.size - 1).coerceAtLeast(1)
+                val initialIdx = ((thumbY / railHeight) * maxIdx).roundToInt().coerceIn(0, letters.lastIndex)
+                val initialLetter = letters[initialIdx]
+                if (activeLetter != initialLetter) {
+                  activeLetter = initialLetter
+                  if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  firstIndexByLetter[initialLetter]?.let { target -> scope.launch { listState.scrollToItem(target) } }
+                }
+
+                while (true) {
+                  val event = awaitPointerEvent()
+                  val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                  if (!change.pressed) {
+                    change.consume()
+                    break
                   }
-                },
-                onVerticalDrag = { change, _ ->
                   change.consume()
                   thumbY = change.position.y.coerceIn(0f, railHeight)
-                  val idx = ((thumbY / railHeight) * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                  pullLeftPx = (railWidthPx - change.position.x).coerceIn(0f, maxPullPx)
+                  val idx = ((thumbY / railHeight) * maxIdx).roundToInt().coerceIn(0, letters.lastIndex)
                   val letter = letters[idx]
                   if (activeLetter != letter) {
                     activeLetter = letter
                     if (settings.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     firstIndexByLetter[letter]?.let { target -> scope.launch { listState.scrollToItem(target) } }
                   }
-                },
-                onDragEnd = {
-                  activeLetter = null
-                  thumbY = -1f
-                },
-                onDragCancel = {
-                  activeLetter = null
-                  thumbY = -1f
-                },
-              )
+                }
+                activeLetter = null
+                thumbY = -1f
+                pullLeftPx = 0f
+              }
             },
         contentAlignment = Alignment.Center,
       ) {
+        val dynamicReachDp = 38f + (with(density) { (pullLeftPx * 0.72f).toDp().value })
+        val dynamicVariance = 3.6f + (pullFraction * 5.2f)
+
         Column(
           modifier = Modifier.fillMaxHeight(),
           verticalArrangement = Arrangement.SpaceEvenly,
@@ -749,25 +815,25 @@ private fun NiagaraWaveList(
         ) {
           letters.forEachIndexed { idx, ch ->
             val selected = ch == activeLetter
-            val normalizedY = if (thumbY >= 0f) (thumbY / railHeight) * (letters.size - 1) else -10f
+            val normalizedY = if (thumbY >= 0f) (thumbY / railHeight) * (letters.size - 1).coerceAtLeast(1) else -10f
             val dist = abs(idx - normalizedY)
-            // Continuous Gaussian bell curve out to the left!
-            val bell = if (thumbY >= 0f) exp(-(dist * dist) / 3.8f) else 0f
+            // Wide Gaussian Niagara bell stretching horizontally with finger pull!
+            val bell = if (thumbY >= 0f) exp(-(dist * dist) / dynamicVariance) else 0f
             val shiftDp by animateDpAsState(
-              targetValue = (-36f * bell).dp,
-              animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+              targetValue = (-dynamicReachDp * bell).dp,
+              animationSpec = spring(dampingRatio = 0.72f, stiffness = 920f),
               label = "GaussianWaveX",
             )
             val letterScale by animateFloatAsState(
-              targetValue = 1f + 0.55f * bell,
-              animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+              targetValue = 1f + (0.55f + 0.35f * pullFraction) * bell,
+              animationSpec = spring(dampingRatio = 0.72f, stiffness = 920f),
               label = "GaussianWaveScale",
             )
             Text(
               text = ch.toString(),
-              color = if (selected) accentColor else Color.White.copy(alpha = (0.56f + 0.44f * bell).coerceIn(0f, 1f)),
+              color = if (selected) Color.White else Color.White.copy(alpha = (0.58f + 0.42f * bell).coerceIn(0f, 1f)),
               fontSize = 11.sp,
-              fontWeight = if (selected || bell > 0.35f) FontWeight.Bold else FontWeight.Medium,
+              fontWeight = if (selected || bell > 0.30f) FontWeight.Bold else FontWeight.Medium,
               modifier =
                 Modifier.offset(x = shiftDp).graphicsLayer {
                   scaleX = letterScale
@@ -778,18 +844,25 @@ private fun NiagaraWaveList(
         }
       }
 
-      // Floating glass Niagara Bubble Indicator
+      // Floating Liquid Glass Niagara Bubble Indicator tracking wave apex cleanly
       activeLetter?.let { ch ->
+        val apexOffsetPx = with(density) { (38f.dp.toPx() + (pullLeftPx * 0.72f) + 46.dp.toPx()) }
+        val clampedX = (-apexOffsetPx).roundToInt().coerceAtLeast(-(boxWidthPx - with(density) { 80.dp.toPx() }).roundToInt())
         Box(
           modifier =
             Modifier.align(Alignment.TopEnd)
-              .offset { IntOffset(-165, (thumbY - 46f).roundToInt().coerceAtLeast(12)) }
-              .size(58.dp)
-              .clip(CircleShape)
-              .background(accentColor),
+              .offset { IntOffset(clampedX, (thumbY - 24f).roundToInt().coerceAtLeast(10)) }
+              .size(54.dp)
+              .luciGlass(
+                backdrop = backdrop,
+                shape = CircleShape,
+                finish = GlassFinish.BUBBLE,
+                role = GlassRole.LENS,
+              )
+              .border(0.9.dp, Color.White.copy(alpha = 0.65f), CircleShape),
           contentAlignment = Alignment.Center,
         ) {
-          Text(ch.toString(), color = Color(0xFF0A1424), fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+          Text(ch.toString(), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
         }
       }
     }
