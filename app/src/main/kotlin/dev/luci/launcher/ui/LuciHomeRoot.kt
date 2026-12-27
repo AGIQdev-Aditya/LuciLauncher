@@ -65,7 +65,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import dev.chrisbanes.haze.rememberHazeState
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.data.DeviceTelemetry
 import dev.luci.launcher.data.LauncherPrefs
@@ -133,7 +133,7 @@ fun LuciHomeRoot(
   }
 
   val widgetManager = remember { LuciWidgetManager(context) }
-  val hazeState = rememberHazeState()
+  val backdrop = rememberLayerBackdrop()
   val accentColor = remember(settings.accent) { Color(settings.accent.argb) }
 
   // 3-page Home Workspace: 0 = Left Smart Panel, 1 = Center Hero (Default), 2 = Right Focus/Widgets
@@ -426,7 +426,7 @@ fun LuciHomeRoot(
       style = settings.backdrop,
       accentColor = accentColor,
       motion = settings.motion,
-      hazeState = hazeState,
+      backdrop = backdrop,
     )
 
     // Interactive 1:1 Home Surface — zero recomposition during finger drag!
@@ -464,7 +464,7 @@ fun LuciHomeRoot(
           unreadCount = badgeCounts.values.sum(),
           settings = settings,
           accentColor = accentColor,
-          hazeState = hazeState,
+          backdrop = backdrop,
           onToggleTorch = { executeAction("torch") },
           onAction = executeAction,
           onOpenStudio = { studioOpen = true },
@@ -549,7 +549,7 @@ fun LuciHomeRoot(
                 apps = apps,
                 widgetManager = widgetManager,
                 accentColor = accentColor,
-                hazeState = hazeState,
+                backdrop = backdrop,
                 onToggleTorch = { executeAction("torch") },
                 onSystemAction = executeAction,
                 appRepo = appRepo,
@@ -584,7 +584,7 @@ fun LuciHomeRoot(
                 badgeCounts = badgeCounts,
                 appRepo = appRepo,
                 accentColor = accentColor,
-                hazeState = hazeState,
+                backdrop = backdrop,
                 triggerReveal = revealCounter,
                 onClockTap = { executeAction("alarms") },
                 onGlanceTap = {
@@ -609,7 +609,7 @@ fun LuciHomeRoot(
                 settings = settings,
                 widgetManager = widgetManager,
                 accentColor = accentColor,
-                hazeState = hazeState,
+                backdrop = backdrop,
                 onSetFocusMinutes = { prefs.setFocusMinutes(it) },
                 onEditNote = { editingNote = true },
                 onAddWidget = { p -> widgetPickerPage = p },
@@ -650,7 +650,7 @@ fun LuciHomeRoot(
           badgeCounts = badgeCounts,
           appRepo = appRepo,
           accentColor = accentColor,
-          hazeState = hazeState,
+          backdrop = backdrop,
           modifier = Modifier.padding(bottom = 10.dp),
         )
 
@@ -663,7 +663,7 @@ fun LuciHomeRoot(
           badgeCounts = badgeCounts,
           appRepo = appRepo,
           accentColor = accentColor,
-          hazeState = hazeState,
+          backdrop = backdrop,
           triggerReveal = revealCounter,
           onLaunchApp = { entry, view, bounds ->
             prefs.recordLaunch(entry.componentKey)

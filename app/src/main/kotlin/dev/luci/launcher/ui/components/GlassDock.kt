@@ -43,7 +43,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.DockSurface
@@ -67,7 +67,7 @@ fun GlassDockAndSearch(
   badgeCounts: Map<String, Int>,
   appRepo: AppRepository,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   triggerReveal: Int,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLaunchFallbackDock: (Int) -> Unit,
@@ -78,8 +78,6 @@ fun GlassDockAndSearch(
   modifier: Modifier = Modifier,
 ) {
   val appMap = remember(apps) { apps.associateBy { it.componentKey } }
-
-  val glassRimBrush = rememberGlassRimBrush(settings.glassFinish)
 
   when (settings.dockSurface) {
     DockSurface.LIQUID_GLASS -> {
@@ -93,12 +91,11 @@ fun GlassDockAndSearch(
           modifier =
             Modifier.fillMaxWidth()
               .luciGlass(
-                hazeState = hazeState,
+                backdrop = backdrop,
                 shape = trayShape,
                 finish = settings.glassFinish,
                 role = GlassRole.LENS,
               )
-              .border(0.75.dp, glassRimBrush, trayShape)
               .padding(horizontal = 10.dp, vertical = 9.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -110,6 +107,7 @@ fun GlassDockAndSearch(
             badgeCounts = badgeCounts,
             appRepo = appRepo,
             accentColor = accentColor,
+            backdrop = backdrop,
             triggerReveal = triggerReveal,
             onLaunchApp = onLaunchApp,
             onLaunchFallbackDock = onLaunchFallbackDock,
@@ -125,8 +123,7 @@ fun GlassDockAndSearch(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           LiquidGlassOrb(
-            hazeState = hazeState,
-            rimBrush = glassRimBrush,
+            backdrop = backdrop,
             settings = settings,
             onClick = onOpenQuickTools,
             modifier = Modifier.size(46.dp),
@@ -145,13 +142,12 @@ fun GlassDockAndSearch(
               Modifier.weight(1f)
                 .height(46.dp)
                 .luciGlass(
-                  hazeState = hazeState,
+                  backdrop = backdrop,
                   shape = CircleShape,
                   finish = settings.glassFinish,
                   role = GlassRole.LENS,
                   interactionSource = searchInteraction,
                 )
-                .border(0.75.dp, glassRimBrush, CircleShape)
                 .luciPress(
                   motion = settings.motion,
                   hapticsEnabled = settings.haptics,
@@ -178,8 +174,7 @@ fun GlassDockAndSearch(
           }
 
           LiquidGlassOrb(
-            hazeState = hazeState,
-            rimBrush = glassRimBrush,
+            backdrop = backdrop,
             settings = settings,
             onClick = onOpenStudio,
             modifier = Modifier.size(46.dp),
@@ -213,6 +208,7 @@ fun GlassDockAndSearch(
             badgeCounts = badgeCounts,
             appRepo = appRepo,
             accentColor = accentColor,
+            backdrop = backdrop,
             triggerReveal = triggerReveal,
             onLaunchApp = onLaunchApp,
             onLaunchFallbackDock = onLaunchFallbackDock,
@@ -228,12 +224,11 @@ fun GlassDockAndSearch(
               .staggerReveal(6, triggerReveal, settings.motion)
               .height(44.dp)
               .luciGlass(
-                hazeState = hazeState,
+                backdrop = backdrop,
                 shape = CircleShape,
                 finish = settings.glassFinish,
                 role = GlassRole.LENS,
               )
-              .border(0.75.dp, glassRimBrush, CircleShape)
               .padding(horizontal = 14.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -287,12 +282,11 @@ fun GlassDockAndSearch(
           modifier
             .fillMaxWidth()
             .luciGlass(
-              hazeState = hazeState,
+              backdrop = backdrop,
               shape = trayShape,
               finish = settings.glassFinish,
               role = GlassRole.LENS,
             )
-            .border(0.75.dp, glassRimBrush, trayShape)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -309,6 +303,7 @@ fun GlassDockAndSearch(
             settings = settings,
             appRepo = appRepo,
             accentColor = accentColor,
+            backdrop = backdrop,
             triggerReveal = triggerReveal,
             onClick = { view, bounds ->
               if (entry != null) onLaunchApp(entry, view, bounds) else onLaunchFallbackDock(idx)
@@ -357,6 +352,7 @@ fun GlassDockAndSearch(
           badgeCounts = badgeCounts,
           appRepo = appRepo,
           accentColor = accentColor,
+          backdrop = backdrop,
           triggerReveal = triggerReveal,
           onLaunchApp = onLaunchApp,
           onLaunchFallbackDock = onLaunchFallbackDock,
@@ -369,8 +365,7 @@ fun GlassDockAndSearch(
 
 @Composable
 private fun LiquidGlassOrb(
-  hazeState: HazeState,
-  rimBrush: Brush,
+  backdrop: Backdrop,
   settings: StudioSettings,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
@@ -381,13 +376,12 @@ private fun LiquidGlassOrb(
     modifier =
       modifier
         .luciGlass(
-          hazeState = hazeState,
+          backdrop = backdrop,
           shape = CircleShape,
           finish = settings.glassFinish,
           role = GlassRole.LENS,
           interactionSource = interactionSource,
         )
-        .border(0.75.dp, rimBrush, CircleShape)
         .luciPress(
           motion = settings.motion,
           hapticsEnabled = settings.haptics,
@@ -408,6 +402,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockFiveSlots(
   badgeCounts: Map<String, Int>,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   triggerReveal: Int,
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLaunchFallbackDock: (Int) -> Unit,
@@ -425,6 +420,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockFiveSlots(
       settings = settings,
       appRepo = appRepo,
       accentColor = accentColor,
+      backdrop = backdrop,
       triggerReveal = triggerReveal,
       onClick = { view, bounds ->
         if (entry != null) onLaunchApp(entry, view, bounds) else onLaunchFallbackDock(idx)
@@ -443,6 +439,7 @@ private fun DockSlotItem(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   triggerReveal: Int,
   onClick: (View, Rect) -> Unit,
   onLongClick: () -> Unit,
@@ -483,6 +480,8 @@ private fun DockSlotItem(
         accentColor = accentColor,
         badgeCount = badgeCount,
         size = 54.dp,
+        backdrop = backdrop,
+        glassFinish = settings.glassFinish,
       )
     } else {
       Box(

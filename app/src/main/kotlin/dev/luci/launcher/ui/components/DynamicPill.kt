@@ -47,7 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import dev.luci.launcher.model.DeviceVitals
 import dev.luci.launcher.model.StudioSettings
 import java.util.Locale
@@ -59,7 +59,7 @@ fun DynamicPill(
   unreadCount: Int,
   settings: StudioSettings,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   onToggleTorch: () -> Unit,
   onAction: (String) -> Unit,
   onOpenStudio: () -> Unit,
@@ -84,7 +84,6 @@ fun DynamicPill(
 
   val shape = RoundedCornerShape(if (expanded) 26.dp else 999.dp)
   val pillInteraction = remember { MutableInteractionSource() }
-  val rimBrush = rememberGlassRimBrush(settings.glassFinish)
 
   Box(
     modifier =
@@ -98,7 +97,7 @@ fun DynamicPill(
       modifier =
         Modifier.then(if (expanded) Modifier.fillMaxWidth() else Modifier)
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = shape,
             finish = settings.glassFinish,
             role = if (expanded) GlassRole.OVERLAY else GlassRole.LENS,
@@ -109,7 +108,7 @@ fun DynamicPill(
             if (vitals.isTorchOn || vitals.isBypassLikely) {
               Modifier.border(0.85.dp, accentColor.copy(alpha = 0.75f), shape)
             } else {
-              Modifier.border(0.75.dp, rimBrush, shape)
+              Modifier
             }
           )
           .clickable(interactionSource = pillInteraction, indication = null) { expanded = !expanded }

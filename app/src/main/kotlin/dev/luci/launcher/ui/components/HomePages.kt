@@ -93,7 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.ClockStyle
@@ -256,7 +256,7 @@ fun CenterHomePage(
   badgeCounts: Map<String, Int>,
   appRepo: AppRepository,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   triggerReveal: Int,
   onClockTap: () -> Unit,
   onGlanceTap: () -> Unit,
@@ -313,14 +313,13 @@ fun CenterHomePage(
             settings = settings,
             vitals = vitals,
             accentColor = accentColor,
-            hazeState = hazeState,
+            backdrop = backdrop,
             modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
             onLeftTap = onOpenNoteEditor,
             onRightTap = onOpenLeftPanel,
           )
         }
         HomeWidgetStyle.FOLDERS -> {
-          val folderRim = rememberGlassRimBrush(settings.glassFinish)
           Row(
             modifier = Modifier.fillMaxWidth().staggerReveal(1, triggerReveal, settings.motion),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -333,13 +332,12 @@ fun CenterHomePage(
                 modifier =
                   Modifier.weight(1f)
                     .luciGlass(
-                      hazeState = hazeState,
+                      backdrop = backdrop,
                       shape = folderShape,
                       finish = settings.glassFinish,
                       role = GlassRole.LENS,
                       interactionSource = folderInteraction,
                     )
-                    .border(0.75.dp, folderRim, folderShape)
                     .luciPress(
                       motion = settings.motion,
                       hapticsEnabled = settings.haptics,
@@ -367,6 +365,8 @@ fun CenterHomePage(
                               iconShape = settings.iconShape,
                               accentColor = accentColor,
                               size = 27.dp,
+                              backdrop = backdrop,
+                              glassFinish = settings.glassFinish,
                             )
                           }
                         }
@@ -406,6 +406,7 @@ fun CenterHomePage(
                   settings = settings,
                   appRepo = appRepo,
                   accentColor = accentColor,
+                  backdrop = backdrop,
                   onLaunch = onLaunchApp,
                   onLongPress = { onLongPressApp(app) },
                   modifier = Modifier.weight(1f),
@@ -418,18 +419,16 @@ fun CenterHomePage(
       } else {
         val hintShape = RoundedCornerShape(22.dp)
         val hintInteraction = remember { MutableInteractionSource() }
-        val hintRim = rememberGlassRimBrush(settings.glassFinish)
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .luciGlass(
-                hazeState = hazeState,
+                backdrop = backdrop,
                 shape = hintShape,
                 finish = settings.glassFinish,
                 role = GlassRole.LENS,
                 interactionSource = hintInteraction,
               )
-              .border(0.75.dp, hintRim, hintShape)
               .clickable(interactionSource = hintInteraction, indication = null, onClick = onOpenDrawer)
               .padding(18.dp),
           contentAlignment = Alignment.Center,
@@ -446,13 +445,12 @@ private fun BentoGlassRow(
   settings: StudioSettings,
   vitals: DeviceVitals,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   modifier: Modifier = Modifier,
   onLeftTap: () -> Unit,
   onRightTap: () -> Unit,
 ) {
   val cardShape = RoundedCornerShape(26.dp)
-  val rimBrush = rememberGlassRimBrush(settings.glassFinish)
   val leftInteraction = remember { MutableInteractionSource() }
   val rightInteraction = remember { MutableInteractionSource() }
 
@@ -486,13 +484,12 @@ private fun BentoGlassRow(
         Modifier.weight(1f)
           .height(144.dp)
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = cardShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
             interactionSource = leftInteraction,
           )
-          .border(0.75.dp, rimBrush, cardShape)
           .luciPress(
             motion = settings.motion,
             hapticsEnabled = settings.haptics,
@@ -540,13 +537,12 @@ private fun BentoGlassRow(
         Modifier.weight(1f)
           .height(144.dp)
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = cardShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
             interactionSource = rightInteraction,
           )
-          .border(0.75.dp, rimBrush, cardShape)
           .luciPress(
             motion = settings.motion,
             hapticsEnabled = settings.haptics,
@@ -627,6 +623,7 @@ private fun HomeGridAppTile(
   settings: StudioSettings,
   appRepo: AppRepository,
   accentColor: Color,
+  backdrop: Backdrop,
   onLaunch: (AppEntry, View, Rect) -> Unit,
   onLongPress: () -> Unit,
   modifier: Modifier = Modifier,
@@ -661,6 +658,8 @@ private fun HomeGridAppTile(
       accentColor = accentColor,
       badgeCount = badgeCount,
       size = 54.dp,
+      backdrop = backdrop,
+      glassFinish = settings.glassFinish,
     )
     Spacer(Modifier.height(5.dp))
     Text(
@@ -850,7 +849,7 @@ fun SmartDashboardLeftPage(
   apps: List<AppEntry>,
   widgetManager: LuciWidgetManager,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   appRepo: AppRepository,
   onToggleTorch: () -> Unit,
   onSystemAction: (String) -> Unit,
@@ -873,17 +872,15 @@ fun SmartDashboardLeftPage(
   ) {
     // 1. Power & Bypass Charging Monitor Card
     val powerShape = RoundedCornerShape(26.dp)
-    val cardRim = rememberGlassRimBrush(settings.glassFinish)
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = powerShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
           )
-          .border(0.75.dp, cardRim, powerShape)
           .padding(16.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1043,12 +1040,11 @@ fun SmartDashboardLeftPage(
           Row(
             modifier =
               Modifier.luciGlass(
-                  hazeState = hazeState,
+                  backdrop = backdrop,
                   shape = CircleShape,
                   finish = settings.glassFinish,
                   role = GlassRole.LENS,
                 )
-                .border(0.7.dp, cardRim, CircleShape)
                 .clickable(onClick = onClearNotifications)
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1066,12 +1062,11 @@ fun SmartDashboardLeftPage(
           modifier =
             Modifier.fillMaxWidth()
               .luciGlass(
-                hazeState = hazeState,
+                backdrop = backdrop,
                 shape = emptyShape,
                 finish = settings.glassFinish,
                 role = GlassRole.CARD,
               )
-              .border(0.75.dp, cardRim, emptyShape)
               .clickable { onSystemAction("notif_access") }
               .padding(16.dp),
         ) {
@@ -1087,12 +1082,11 @@ fun SmartDashboardLeftPage(
           modifier =
             Modifier.fillMaxWidth()
               .luciGlass(
-                hazeState = hazeState,
+                backdrop = backdrop,
                 shape = emptyShape,
                 finish = settings.glassFinish,
                 role = GlassRole.CARD,
               )
-              .border(0.75.dp, cardRim, emptyShape)
               .padding(16.dp),
           contentAlignment = Alignment.CenterStart,
         ) {
@@ -1107,7 +1101,7 @@ fun SmartDashboardLeftPage(
               appRepo = appRepo,
               settings = settings,
               accentColor = accentColor,
-              hazeState = hazeState,
+              backdrop = backdrop,
               onClick = { onOpenNotification(n) },
               onDismiss = { onDismissNotification(n) },
             )
@@ -1147,7 +1141,7 @@ fun SmartDashboardLeftPage(
         meta = widget,
         widgetManager = widgetManager,
         accentColor = accentColor,
-        hazeState = hazeState,
+        backdrop = backdrop,
         glassFinish = settings.glassFinish,
         editMode = editWidgets,
         onResize = { delta -> onResizeWidget(widget.appWidgetId, delta) },
@@ -1166,7 +1160,7 @@ private fun SwipeableLiquidNotificationCard(
   appRepo: AppRepository,
   settings: StudioSettings,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   onClick: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -1215,12 +1209,11 @@ private fun SwipeableLiquidNotificationCard(
             scaleY = s
           }
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = cardShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
           )
-          .border(0.75.dp, rememberGlassRimBrush(settings.glassFinish), cardShape)
           .pointerInput(item.key) {
             detectHorizontalDragGestures(
               onHorizontalDrag = { change, dragAmount ->
@@ -1263,6 +1256,8 @@ private fun SwipeableLiquidNotificationCard(
           iconShape = settings.iconShape,
           accentColor = accentColor,
           size = 38.dp,
+          backdrop = backdrop,
+          glassFinish = settings.glassFinish,
         )
       } else {
         Box(
@@ -1339,7 +1334,7 @@ fun FocusAndWidgetsRightPage(
   settings: StudioSettings,
   widgetManager: LuciWidgetManager,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   onSetFocusMinutes: (Int) -> Unit,
   onEditNote: () -> Unit,
   onAddWidget: (Int) -> Unit,
@@ -1369,17 +1364,15 @@ fun FocusAndWidgetsRightPage(
   ) {
     // Pomodoro Focus Card
     val focusShape = RoundedCornerShape(26.dp)
-    val rightRim = rememberGlassRimBrush(settings.glassFinish)
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = focusShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
           )
-          .border(0.75.dp, rightRim, focusShape)
           .padding(16.dp),
     ) {
       Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1441,13 +1434,12 @@ fun FocusAndWidgetsRightPage(
       modifier =
         Modifier.fillMaxWidth()
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = noteShape,
             finish = settings.glassFinish,
             role = GlassRole.CARD,
             interactionSource = noteInteraction,
           )
-          .border(0.75.dp, rightRim, noteShape)
           .clickable(interactionSource = noteInteraction, indication = null, onClick = onEditNote)
           .padding(16.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -1495,7 +1487,7 @@ fun FocusAndWidgetsRightPage(
         meta = widget,
         widgetManager = widgetManager,
         accentColor = accentColor,
-        hazeState = hazeState,
+        backdrop = backdrop,
         glassFinish = settings.glassFinish,
         editMode = editWidgets,
         onResize = { delta -> onResizeWidget(widget.appWidgetId, delta) },

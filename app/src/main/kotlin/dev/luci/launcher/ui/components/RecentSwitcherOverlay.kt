@@ -40,7 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.StudioSettings
@@ -55,7 +55,7 @@ fun RecentSwitcherOverlay(
   badgeCounts: Map<String, Int>,
   appRepo: AppRepository,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   modifier: Modifier = Modifier,
 ) {
   AnimatedVisibility(
@@ -68,7 +68,6 @@ fun RecentSwitcherOverlay(
     modifier = modifier.fillMaxWidth(),
   ) {
     val focusedApp = recentApps.getOrNull(selectedIndex.coerceIn(0, (recentApps.size - 1).coerceAtLeast(0)))
-    val rim = rememberGlassRimBrush(settings.glassFinish)
     val cardShape = RoundedCornerShape(28.dp)
 
     Column(
@@ -76,12 +75,11 @@ fun RecentSwitcherOverlay(
         Modifier.fillMaxWidth()
           .padding(horizontal = 4.dp)
           .luciGlass(
-            hazeState = hazeState,
+            backdrop = backdrop,
             shape = cardShape,
             finish = settings.glassFinish,
             role = GlassRole.OVERLAY,
           )
-          .border(0.75.dp, rim, cardShape)
           .padding(horizontal = 14.dp, vertical = 14.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -148,6 +146,8 @@ fun RecentSwitcherOverlay(
               accentColor = accentColor,
               badgeCount = badgeCounts[app.packageName] ?: 0,
               size = 46.dp,
+              backdrop = backdrop,
+              glassFinish = settings.glassFinish,
             )
           }
         }

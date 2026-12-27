@@ -64,12 +64,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
-import dev.chrisbanes.haze.HazeState
+import com.kyant.backdrop.Backdrop
 import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.HostedWidgetMeta
 import dev.luci.launcher.ui.components.GlassRole
 import dev.luci.launcher.ui.components.luciGlass
-import dev.luci.launcher.ui.components.rememberGlassRimBrush
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -145,7 +144,7 @@ fun HostedAndroidWidgetCard(
   meta: HostedWidgetMeta,
   widgetManager: LuciWidgetManager,
   accentColor: Color,
-  hazeState: HazeState,
+  backdrop: Backdrop,
   glassFinish: GlassFinish = GlassFinish.CRYSTAL,
   editMode: Boolean,
   onResize: (Int) -> Unit,
@@ -155,21 +154,20 @@ fun HostedAndroidWidgetCard(
   val context = LocalContext.current
   val info = remember(meta.appWidgetId) { widgetManager.getInfo(meta.appWidgetId) }
   val widgetShape = RoundedCornerShape(26.dp)
-  val rimBrush = rememberGlassRimBrush(glassFinish)
 
   Column(
     modifier =
       modifier
         .fillMaxWidth()
         .luciGlass(
-          hazeState = hazeState,
+          backdrop = backdrop,
           shape = widgetShape,
           finish = glassFinish,
           role = GlassRole.CARD,
         )
         .then(
           if (editMode) Modifier.border(1.4.dp, accentColor, widgetShape)
-          else Modifier.border(0.75.dp, rimBrush, widgetShape)
+          else Modifier
         )
         .padding(8.dp)
   ) {

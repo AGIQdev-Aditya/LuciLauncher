@@ -65,11 +65,7 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.palette.ktx)
-
-  implementation(libs.haze)
-  implementation(libs.haze.blur)
-  implementation(libs.haze.blur.materials)
-  implementation(libs.haze.glass)
+  implementation(libs.backdrop)
   implementation(libs.kotlinx.serialization.json)
 
   debugImplementation(libs.androidx.compose.ui.tooling)

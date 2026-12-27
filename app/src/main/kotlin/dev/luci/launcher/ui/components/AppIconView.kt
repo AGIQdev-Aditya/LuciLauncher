@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kyant.backdrop.Backdrop
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Calculate
@@ -47,13 +49,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppEntry
+import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-fun IconShapeStyle.toComposeShape(): Shape =
+fun IconShapeStyle.toComposeShape(): CornerBasedShape =
   when (this) {
     IconShapeStyle.SQUIRCLE -> RoundedCornerShape(30)
     IconShapeStyle.IOS_ROUNDED -> RoundedCornerShape(23)
@@ -105,6 +108,8 @@ fun AppIconView(
   accentColor: Color,
   badgeCount: Int = 0,
   size: Dp = 52.dp,
+  backdrop: Backdrop? = null,
+  glassFinish: GlassFinish = GlassFinish.CRYSTAL,
   modifier: Modifier = Modifier,
 ) {
   val isClearGlass = iconLook == IconLook.CLEAR_GLASS
@@ -161,17 +166,22 @@ fun AppIconView(
     Box(
       modifier =
         Modifier.fillMaxSize()
-          .clip(shape)
           .then(
-            if (isClearGlass) {
-              // Deep rich iOS 26 Clear Glass squircle — matches wallpaper warmth/coolness without flat gray haze
-              Modifier.background(
-                Brush.linearGradient(
-                  listOf(Color(0x30122038), Color(0x1C08101E), Color(0x28101C30))
+            when {
+              isClearGlass && backdrop != null ->
+                Modifier.luciGlass(
+                  backdrop = backdrop,
+                  shape = shape,
+                  finish = glassFinish,
+                  role = GlassRole.ICON,
                 )
-              )
-            } else {
-              Modifier
+              isClearGlass ->
+                Modifier.clip(shape).background(
+                  Brush.linearGradient(
+                    listOf(Color(0x30122038), Color(0x1C08101E), Color(0x28101C30))
+                  )
+                )
+              else -> Modifier.clip(shape)
             }
           ),
       contentAlignment = Alignment.Center,
@@ -219,7 +229,7 @@ fun AppIconView(
             )
           }
         }
-        GlassIconOverlayBevel(shape)
+        if (backdrop == null) GlassIconOverlayBevel(shape)
       } else {
         val activeBmp = if (isClearGlass) glassAsset?.bitmap else bitmap
         if (activeBmp != null) {
@@ -240,7 +250,7 @@ fun AppIconView(
               },
             colorFilter = colorFilter,
           )
-          if (isClearGlass) GlassIconOverlayBevel(shape)
+          if (isClearGlass && backdrop == null) GlassIconOverlayBevel(shape)
         } else {
           Box(
             modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.14f)),
@@ -253,7 +263,7 @@ fun AppIconView(
               fontWeight = FontWeight.Bold,
             )
           }
-          if (isClearGlass) GlassIconOverlayBevel(shape)
+          if (isClearGlass && backdrop == null) GlassIconOverlayBevel(shape)
         }
       }
     }

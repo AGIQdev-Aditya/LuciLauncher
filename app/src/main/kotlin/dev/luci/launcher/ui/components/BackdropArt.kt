@@ -29,8 +29,8 @@ import androidx.compose.ui.unit.dp
 import dev.luci.launcher.R
 import dev.luci.launcher.model.BackdropStyle
 import dev.luci.launcher.model.MotionProfile
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +41,7 @@ fun BackdropArt(
   style: BackdropStyle,
   accentColor: Color,
   motion: MotionProfile,
-  hazeState: HazeState,
+  backdrop: LayerBackdrop,
   modifier: Modifier = Modifier,
 ) {
   val resources = LocalContext.current.resources
@@ -49,7 +49,7 @@ fun BackdropArt(
   Crossfade(
     targetState = style,
     animationSpec = tween(360),
-    modifier = modifier.fillMaxSize().hazeSource(state = hazeState),
+    modifier = modifier.fillMaxSize().layerBackdrop(backdrop),
     label = "BackdropCrossfade",
   ) { active ->
     when (active) {
