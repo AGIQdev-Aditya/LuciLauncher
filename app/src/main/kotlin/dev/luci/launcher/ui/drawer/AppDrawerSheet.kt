@@ -212,9 +212,9 @@ fun AppDrawerSheet(
           shape = { sheetShape },
           effects = {
             vibrancy()
-            blur(24.dp.toPx())
+            blur(52.dp.toPx())
           },
-          onDrawSurface = { drawRect(Color(0xA4060C18)) },
+          onDrawSurface = { drawRect(Color(0xB4060C18)) },
         )
         .nestedScroll(pullDownNestedScroll)
         .statusBarsPadding()
