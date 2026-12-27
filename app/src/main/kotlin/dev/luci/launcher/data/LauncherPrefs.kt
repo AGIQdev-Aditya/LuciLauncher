@@ -9,6 +9,7 @@ import dev.luci.launcher.model.DrawerMode
 import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HomeLayoutMode
+import dev.luci.launcher.model.HomeWidgetStyle
 import dev.luci.launcher.model.HostedWidgetMeta
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
@@ -57,6 +58,8 @@ class LauncherPrefs(context: Context) {
   }
 
   fun setHomeLayout(mode: HomeLayoutMode) = update { it.copy(homeLayout = mode) }
+
+  fun setHomeWidgetStyle(style: HomeWidgetStyle) = update { it.copy(homeWidgetStyle = style) }
 
   fun setBackdrop(style: BackdropStyle) = update { it.copy(backdrop = style) }
 

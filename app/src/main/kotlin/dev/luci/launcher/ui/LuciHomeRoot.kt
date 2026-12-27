@@ -599,6 +599,8 @@ fun LuciHomeRoot(
                 },
                 onLongPressApp = { entry -> contextApp = entry },
                 onOpenFolder = { folder -> openFolder = folder },
+                onOpenNoteEditor = { editingNote = true },
+                onOpenLeftPanel = { scope.launch { pagerState.animateScrollToPage(0) } },
                 onOpenDrawer = openDrawer,
               )
 

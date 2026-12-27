@@ -51,6 +51,7 @@ import dev.luci.launcher.model.DockSurface
 import dev.luci.launcher.model.DrawerMode
 import dev.luci.launcher.model.GlassFinish
 import dev.luci.launcher.model.HomeLayoutMode
+import dev.luci.launcher.model.HomeWidgetStyle
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
 import dev.luci.launcher.model.MotionProfile
@@ -106,6 +107,15 @@ fun LuciStudioSheet(
         accentColor = accentColor,
         settings = settings,
         onSelect = { prefs.setHomeLayout(HomeLayoutMode.entries[it]) },
+      )
+
+      SegmentedStudioRow(
+        title = "Home Widgets",
+        options = HomeWidgetStyle.entries.map { it.label },
+        selectedIndex = HomeWidgetStyle.entries.indexOf(settings.homeWidgetStyle),
+        accentColor = accentColor,
+        settings = settings,
+        onSelect = { prefs.setHomeWidgetStyle(HomeWidgetStyle.entries[it]) },
       )
 
       SegmentedStudioRow(

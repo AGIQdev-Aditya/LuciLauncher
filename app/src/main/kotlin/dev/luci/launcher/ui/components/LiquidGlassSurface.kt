@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -19,6 +20,7 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.GlassTransformPivot
 import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.OpticalSizeValue
+import dev.chrisbanes.haze.glass.SurfaceProfile
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.luci.launcher.model.GlassFinish
 
@@ -36,25 +38,25 @@ fun rememberGlassRimBrush(finish: GlassFinish): Brush =
         Brush.linearGradient(
           colors =
             listOf(
-              Color.White.copy(alpha = 0.44f),
-              Color.White.copy(alpha = 0.06f),
-              Color.White.copy(alpha = 0.24f),
+              Color.White.copy(alpha = 0.40f),
+              Color.White.copy(alpha = 0.05f),
+              Color.White.copy(alpha = 0.18f),
             )
         )
       GlassFinish.FROSTED ->
         Brush.linearGradient(
           colors =
             listOf(
-              Color.White.copy(alpha = 0.36f),
-              Color.White.copy(alpha = 0.08f),
-              Color.White.copy(alpha = 0.20f),
+              Color.White.copy(alpha = 0.34f),
+              Color.White.copy(alpha = 0.06f),
+              Color.White.copy(alpha = 0.16f),
             )
         )
       GlassFinish.SMOKED ->
         Brush.linearGradient(
           colors =
             listOf(
-              Color.White.copy(alpha = 0.16f),
+              Color.White.copy(alpha = 0.18f),
               Color.White.copy(alpha = 0.03f),
               Color.White.copy(alpha = 0.10f),
             )
@@ -72,92 +74,122 @@ fun Modifier.luciGlass(
   interactionSource: MutableInteractionSource? = null,
 ): Modifier {
   val tintColor: Color
+  val useClearOptics: Boolean
   val refraction: Float
   val depth: Float
+  val blurDp: Dp
   val chromatic: Float
   val specular: Float
+  val ambient: Float
   val softness: Dp
 
   when (finish) {
     GlassFinish.CRYSTAL ->
       when (role) {
         GlassRole.LENS -> {
-          tintColor = Color(0x0EFFFFFF)
-          refraction = 0.95f
-          depth = 0.09f
-          chromatic = 0.44f
-          specular = 0.62f
-          softness = 8.dp
+          tintColor = Color(0x28070F1C)
+          useClearOptics = true
+          refraction = 0.62f
+          depth = 0.22f
+          blurDp = 6.dp
+          chromatic = 0.16f
+          specular = 0.22f
+          ambient = 0.03f
+          softness = 1.dp
         }
         GlassRole.CARD -> {
-          tintColor = Color(0x18091220)
-          refraction = 0.86f
-          depth = 0.36f
-          chromatic = 0.36f
-          specular = 0.54f
-          softness = 7.dp
+          tintColor = Color(0x34070F1D)
+          useClearOptics = false
+          refraction = 0.54f
+          depth = 0.32f
+          blurDp = 22.dp
+          chromatic = 0.12f
+          specular = 0.24f
+          ambient = 0.04f
+          softness = 1.dp
         }
         GlassRole.OVERLAY -> {
-          tintColor = Color(0x42070E1C)
-          refraction = 0.90f
-          depth = 0.42f
-          chromatic = 0.40f
-          specular = 0.58f
-          softness = 8.dp
+          tintColor = Color(0x52060C18)
+          useClearOptics = false
+          refraction = 0.58f
+          depth = 0.34f
+          blurDp = 24.dp
+          chromatic = 0.14f
+          specular = 0.24f
+          ambient = 0.04f
+          softness = 1.5.dp
         }
       }
     GlassFinish.FROSTED ->
       when (role) {
         GlassRole.LENS -> {
-          tintColor = Color(0x1AFFFFFF)
-          refraction = 0.86f
-          depth = 0.40f
-          chromatic = 0.36f
-          specular = 0.56f
-          softness = 7.dp
+          tintColor = Color(0x2C0A1424)
+          useClearOptics = false
+          refraction = 0.52f
+          depth = 0.30f
+          blurDp = 20.dp
+          chromatic = 0.12f
+          specular = 0.22f
+          ambient = 0.05f
+          softness = 1.dp
         }
         GlassRole.CARD -> {
-          tintColor = Color(0x20FFFFFF)
-          refraction = 0.84f
-          depth = 0.48f
-          chromatic = 0.34f
-          specular = 0.52f
-          softness = 7.dp
+          tintColor = Color(0x38091322)
+          useClearOptics = false
+          refraction = 0.50f
+          depth = 0.34f
+          blurDp = 24.dp
+          chromatic = 0.10f
+          specular = 0.22f
+          ambient = 0.05f
+          softness = 1.dp
         }
         GlassRole.OVERLAY -> {
-          tintColor = Color(0x3C08111E)
-          refraction = 0.86f
-          depth = 0.50f
-          chromatic = 0.36f
-          specular = 0.55f
-          softness = 8.dp
+          tintColor = Color(0x56070F1D)
+          useClearOptics = false
+          refraction = 0.54f
+          depth = 0.36f
+          blurDp = 26.dp
+          chromatic = 0.12f
+          specular = 0.24f
+          ambient = 0.04f
+          softness = 1.5.dp
         }
       }
     GlassFinish.SMOKED ->
       when (role) {
         GlassRole.LENS -> {
-          tintColor = Color(0x46060C18)
-          refraction = 0.80f
-          depth = 0.28f
-          chromatic = 0.36f
-          specular = 0.42f
-          softness = 5.dp
+          tintColor = Color(0x4C050A14)
+          useClearOptics = true
+          refraction = 0.58f
+          depth = 0.24f
+          blurDp = 8.dp
+          chromatic = 0.14f
+          specular = 0.18f
+          ambient = 0.02f
+          softness = 1.dp
         }
         GlassRole.CARD -> {
-          tintColor = Color(0x56060C18)
-          refraction = 0.78f
-          depth = 0.32f
-          chromatic = 0.34f
-          specular = 0.40f
-          softness = 5.dp
+          tintColor = Color(0x5C050A14)
+          useClearOptics = false
+          refraction = 0.50f
+          depth = 0.28f
+          blurDp = 20.dp
+          chromatic = 0.12f
+          specular = 0.18f
+          ambient = 0.02f
+          softness = 1.dp
         }
         GlassRole.OVERLAY -> {
-          tintColor = Color(0x6E060C18)
-          refraction = 0.82f
-          depth = 0.34f
-          chromatic = 0.38f
-          specular = 0.44f
-          softness = 6.dp
+          tintColor = Color(0x74050A14)
+          useClearOptics = false
+          refraction = 0.54f
+          depth = 0.30f
+          blurDp = 24.dp
+          chromatic = 0.12f
+          specular = 0.20f
+          ambient = 0.02f
+          softness = 1.5.dp
         }
       }
   }
@@ -166,10 +198,13 @@ fun Modifier.luciGlass(
     hazeState = hazeState,
     shape = shape,
     tintColor = tintColor,
+    useClearOptics = useClearOptics,
     refractionStrength = refraction,
     opticalDepth = depth,
+    blurRadius = blurDp,
     chromaticAberration = chromatic,
     specularIntensity = specular,
+    ambientResponse = ambient,
     edgeSoftness = softness,
     pressedScale = pressedScale,
     interactionSource = interactionSource,
@@ -177,19 +212,22 @@ fun Modifier.luciGlass(
 }
 
 /**
- * Shared optical Liquid Glass surface built on Haze 2.2 `hazeGlass` refraction + specular rims.
- * Avoid stacking flat semi-opaque `.background(...)` washes over this modifier so refraction stays crisp.
+ * Shared optical Liquid Glass surface built on Haze 2.2 `hazeGlass` with crisp TopStart light,
+ * squircle bevels, low ambient wash (zero chalky fog), and razor-thin edge softness.
  */
 @Composable
 fun Modifier.luciLiquidGlass(
   hazeState: HazeState,
   shape: RoundedCornerShape,
-  tintColor: Color = Color(0x10FFFFFF),
-  refractionStrength: Float = 0.92f,
-  opticalDepth: Float = 0.12f,
-  chromaticAberration: Float = 0.42f,
-  specularIntensity: Float = 0.60f,
-  edgeSoftness: Dp = 8.dp,
+  tintColor: Color = Color(0x2A070F1C),
+  useClearOptics: Boolean = true,
+  refractionStrength: Float = 0.60f,
+  opticalDepth: Float = 0.26f,
+  blurRadius: Dp = 14.dp,
+  chromaticAberration: Float = 0.14f,
+  specularIntensity: Float = 0.22f,
+  ambientResponse: Float = 0.03f,
+  edgeSoftness: Dp = 1.dp,
   pressedScale: Float = 0.985f,
   lightRadiusFraction: Float = 0.85f,
   interactionSource: MutableInteractionSource? = null,
@@ -201,25 +239,34 @@ fun Modifier.luciLiquidGlass(
     remember(
       shape,
       tintColor,
+      useClearOptics,
       refractionStrength,
       opticalDepth,
+      blurRadius,
       chromaticAberration,
       specularIntensity,
+      ambientResponse,
       edgeSoftness,
       pressedScale,
       lightRadiusFraction,
     ) {
+      val baseOptics = if (useClearOptics) GlassOptics.clear else GlassOptics.regular
       GlassStyle {
         shape(shape)
+        surfaceProfile(SurfaceProfile.Squircle)
+        lightPosition(Alignment.TopStart)
         tint(tintColor)
         optics(
-          GlassOptics.regular.copy(
+          baseOptics.copy(
             refractionStrength = refractionStrength,
             depth = OpticalSizeValue.Fixed(opticalDepth),
+            blurRadius = OpticalSizeValue.Fixed(blurRadius),
           ),
         )
         chromaticAberrationStrength(chromaticAberration)
         specularIntensity(specularIntensity)
+        ambientResponse(ambientResponse)
+        edgeShadow(Color.Black.copy(alpha = 0.24f))
         edgeSoftness(edgeSoftness)
         pressed { scale(pressedScale) }
         interactionLightRadiusFraction(lightRadiusFraction)

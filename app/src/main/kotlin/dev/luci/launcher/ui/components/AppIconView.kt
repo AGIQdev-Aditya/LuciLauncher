@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WorkOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -28,6 +39,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -37,6 +49,9 @@ import dev.luci.launcher.data.AppRepository
 import dev.luci.launcher.model.AppEntry
 import dev.luci.launcher.model.IconLook
 import dev.luci.launcher.model.IconShapeStyle
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 fun IconShapeStyle.toComposeShape(): Shape =
   when (this) {
@@ -44,6 +59,42 @@ fun IconShapeStyle.toComposeShape(): Shape =
     IconShapeStyle.IOS_ROUNDED -> RoundedCornerShape(23)
     IconShapeStyle.CIRCLE -> CircleShape
   }
+
+private sealed interface SculptedGlassGlyph {
+  data object CameraLens : SculptedGlassGlyph
+  data object LiveCalendar : SculptedGlassGlyph
+  data class VectorIcon(val icon: ImageVector) : SculptedGlassGlyph
+}
+
+private fun resolveSculptedGlassGlyph(app: AppEntry): SculptedGlassGlyph? {
+  val pkg = app.packageName.lowercase(Locale.US)
+  val lbl = app.label.lowercase(Locale.US)
+  return when {
+    pkg.contains("camera") || lbl == "camera" -> SculptedGlassGlyph.CameraLens
+    pkg.contains("calendar") || lbl == "calendar" -> SculptedGlassGlyph.LiveCalendar
+    pkg.contains("clock") || pkg.contains("deskclock") || pkg.contains("alarm") || lbl == "clock" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Schedule)
+    pkg == "com.android.settings" || lbl == "settings" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Settings)
+    pkg.contains("bbkmusic") || pkg.contains("music") || lbl == "music" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.MusicNote)
+    pkg.contains("accubattery") || lbl.contains("battery") ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.BatteryChargingFull)
+    pkg.contains("dialer") || lbl == "phone" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Call)
+    pkg.contains("contacts") || lbl == "contacts" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Person)
+    pkg.contains("messaging") || pkg.contains("mms") || lbl == "messages" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.ChatBubble)
+    pkg.contains("gallery") || pkg.contains("albums") || lbl == "albums" || lbl == "gallery" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.PhotoLibrary)
+    pkg.contains("calculator") || lbl == "calculator" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Calculate)
+    pkg.contains("filemanager") || pkg.contains("documentsui") || lbl == "files" ->
+      SculptedGlassGlyph.VectorIcon(Icons.Rounded.Folder)
+    else -> null
+  }
+}
 
 @Composable
 fun AppIconView(
@@ -57,13 +108,16 @@ fun AppIconView(
   modifier: Modifier = Modifier,
 ) {
   val isClearGlass = iconLook == IconLook.CLEAR_GLASS
+  val sculptedGlyph = remember(app.componentKey, isClearGlass) {
+    if (isClearGlass) resolveSculptedGlassGlyph(app) else null
+  }
   val bitmap by
-    produceState<ImageBitmap?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass) {
+    produceState<ImageBitmap?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
       value = if (!isClearGlass) appRepo.loadIcon(app) else null
     }
   val glassAsset by
-    produceState<AppRepository.GlassIconAsset?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass) {
-      value = if (isClearGlass) appRepo.loadGlassIcon(app) else null
+    produceState<AppRepository.GlassIconAsset?>(initialValue = null, key1 = app.componentKey, key2 = isClearGlass, key3 = sculptedGlyph) {
+      value = if (isClearGlass && sculptedGlyph == null) appRepo.loadGlassIcon(app) else null
     }
 
   val colorFilter =
@@ -74,9 +128,8 @@ fun AppIconView(
           val asset = glassAsset
           when {
             asset?.isMonochrome == true ->
-              ColorFilter.tint(Color.White.copy(alpha = 0.96f), BlendMode.SrcIn)
+              ColorFilter.tint(Color.White.copy(alpha = 0.94f), BlendMode.SrcIn)
             else -> {
-              // Embossed bright frosted silver-white lift for foreground-extracted icons
               val m = ColorMatrix().apply { setToSaturation(0f) }
               val lift =
                 ColorMatrix(
@@ -111,10 +164,10 @@ fun AppIconView(
           .clip(shape)
           .then(
             if (isClearGlass) {
-              // Crisp translucent iOS 26 Clear Glass tile — clear see-through body, never cloudy gray
+              // Deep rich iOS 26 Clear Glass squircle — matches wallpaper warmth/coolness without flat gray haze
               Modifier.background(
                 Brush.linearGradient(
-                  listOf(Color(0x22FFFFFF), Color(0x0BFFFFFF), Color(0x16FFFFFF))
+                  listOf(Color(0x30122038), Color(0x1C08101E), Color(0x28101C30))
                 )
               )
             } else {
@@ -123,59 +176,84 @@ fun AppIconView(
           ),
       contentAlignment = Alignment.Center,
     ) {
-      val activeBmp = if (isClearGlass) glassAsset?.bitmap else bitmap
-      if (activeBmp != null) {
-        val extractedLayer = isClearGlass && (glassAsset?.isLayerExtracted == true)
-        Image(
-          bitmap = activeBmp,
-          contentDescription = app.label,
-          modifier =
-            if (extractedLayer) Modifier.fillMaxSize().padding(size * 0.05f)
-            else Modifier.fillMaxSize(),
-          contentScale = ContentScale.Crop,
-          alpha =
-            when {
-              !isClearGlass -> 1f
-              glassAsset?.isMonochrome == true -> 0.96f
-              extractedLayer -> 0.92f
-              else -> 0.80f
-            },
-          colorFilter = colorFilter,
-        )
-        if (isClearGlass) {
-          Box(
-            modifier =
-              Modifier.fillMaxSize()
-                .background(
-                  Brush.linearGradient(
-                    listOf(Color(0x16FFFFFF), Color.Transparent, Color(0x0CFFFFFF))
+      if (isClearGlass && sculptedGlyph != null) {
+        when (sculptedGlyph) {
+          SculptedGlassGlyph.CameraLens -> {
+            // Layered 3D glass camera lens matching iOS 26 Camera icon
+            Box(
+              modifier =
+                Modifier.size(size * 0.64f)
+                  .clip(CircleShape)
+                  .background(
+                    Brush.radialGradient(
+                      listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f))
+                    )
                   )
-                )
-                .border(
-                  width = 1.dp,
-                  brush =
-                    Brush.linearGradient(
-                      listOf(
-                        Color.White.copy(alpha = 0.74f),
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.40f),
-                      )
-                    ),
-                  shape = shape,
-                )
-          )
+                  .border(1.2.dp, Color.White.copy(alpha = 0.72f), CircleShape),
+              contentAlignment = Alignment.Center,
+            ) {
+              Box(
+                modifier =
+                  Modifier.size(size * 0.34f)
+                    .clip(CircleShape)
+                    .background(
+                      Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.38f)))
+                    )
+              )
+            }
+          }
+          SculptedGlassGlyph.LiveCalendar -> {
+            val weekday = remember { SimpleDateFormat("EEE", Locale.getDefault()).format(Date()) }
+            val day = remember { SimpleDateFormat("d", Locale.getDefault()).format(Date()) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(weekday, color = Color.White.copy(alpha = 0.78f), fontSize = (size.value * 0.19f).sp, fontWeight = FontWeight.SemiBold)
+              Text(day, color = Color.White.copy(alpha = 0.96f), fontSize = (size.value * 0.36f).sp, fontWeight = FontWeight.Medium)
+            }
+          }
+          is SculptedGlassGlyph.VectorIcon -> {
+            Icon(
+              imageVector = sculptedGlyph.icon,
+              contentDescription = app.label,
+              tint = Color.White.copy(alpha = 0.93f),
+              modifier = Modifier.size(size * 0.54f),
+            )
+          }
         }
+        GlassIconOverlayBevel(shape)
       } else {
-        Box(
-          modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.14f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = app.label.take(1).uppercase(),
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+        val activeBmp = if (isClearGlass) glassAsset?.bitmap else bitmap
+        if (activeBmp != null) {
+          val extractedLayer = isClearGlass && (glassAsset?.isLayerExtracted == true)
+          Image(
+            bitmap = activeBmp,
+            contentDescription = app.label,
+            modifier =
+              if (extractedLayer) Modifier.fillMaxSize().padding(size * 0.05f)
+              else Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            alpha =
+              when {
+                !isClearGlass -> 1f
+                glassAsset?.isMonochrome == true -> 0.95f
+                extractedLayer -> 0.92f
+                else -> 0.80f
+              },
+            colorFilter = colorFilter,
           )
+          if (isClearGlass) GlassIconOverlayBevel(shape)
+        } else {
+          Box(
+            modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = app.label.take(1).uppercase(),
+              color = Color.White,
+              fontSize = 18.sp,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          if (isClearGlass) GlassIconOverlayBevel(shape)
         }
       }
     }
@@ -204,19 +282,39 @@ fun AppIconView(
       Box(
         modifier =
           Modifier.align(Alignment.BottomEnd)
-            .padding(2.dp)
             .size(16.dp)
             .clip(CircleShape)
-            .background(accentColor),
+            .background(Color(0xFF0E1626))
+            .border(1.dp, accentColor, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = Icons.Rounded.WorkOutline,
-          contentDescription = "Work profile",
-          tint = Color(0xFF0A1424),
-          modifier = Modifier.size(10.dp),
-        )
+        Icon(Icons.Rounded.WorkOutline, contentDescription = "Work", tint = accentColor, modifier = Modifier.size(10.dp))
       }
     }
   }
+}
+
+@Composable
+private fun GlassIconOverlayBevel(shape: Shape) {
+  Box(
+    modifier =
+      Modifier.fillMaxSize()
+        .background(
+          Brush.linearGradient(
+            listOf(Color(0x20FFFFFF), Color.Transparent, Color(0x0DFFFFFF))
+          )
+        )
+        .border(
+          width = 0.85.dp,
+          brush =
+            Brush.linearGradient(
+              listOf(
+                Color.White.copy(alpha = 0.56f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.28f),
+              )
+            ),
+          shape = shape,
+        )
+  )
 }

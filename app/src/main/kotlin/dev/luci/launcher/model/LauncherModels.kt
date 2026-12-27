@@ -19,6 +19,13 @@ enum class HomeLayoutMode(val label: String) {
 }
 
 @Serializable
+enum class HomeWidgetStyle(val label: String) {
+  BENTO("Bento"),
+  FOLDERS("Folders"),
+  MINIMAL("Clean"),
+}
+
+@Serializable
 enum class ClockStyle(val label: String) {
   NDOT("NDot"),
   EDITORIAL("Editorial"),
@@ -105,6 +112,7 @@ data class HostedWidgetMeta(
 @Serializable
 data class StudioSettings(
   val homeLayout: HomeLayoutMode = HomeLayoutMode.HYBRID,
+  val homeWidgetStyle: HomeWidgetStyle = HomeWidgetStyle.BENTO,
   val backdrop: BackdropStyle = BackdropStyle.DUSK,
   val clockStyle: ClockStyle = ClockStyle.NDOT,
   val accent: AccentPreset = AccentPreset.CORAL,

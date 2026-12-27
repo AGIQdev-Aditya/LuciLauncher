@@ -100,6 +100,7 @@ import dev.luci.launcher.model.ClockStyle
 import dev.luci.launcher.model.DeviceVitals
 import dev.luci.launcher.model.HomeFolder
 import dev.luci.launcher.model.HomeLayoutMode
+import dev.luci.launcher.model.HomeWidgetStyle
 import dev.luci.launcher.model.HostedWidgetMeta
 import dev.luci.launcher.model.LiveNotificationItem
 import dev.luci.launcher.model.StudioSettings
@@ -262,6 +263,8 @@ fun CenterHomePage(
   onLaunchApp: (AppEntry, View, Rect) -> Unit,
   onLongPressApp: (AppEntry) -> Unit,
   onOpenFolder: (HomeFolder) -> Unit,
+  onOpenNoteEditor: () -> Unit,
+  onOpenLeftPanel: () -> Unit,
   onOpenDrawer: () -> Unit,
 ) {
   val appMap = remember(apps) { apps.associateBy { it.componentKey } }
@@ -299,76 +302,92 @@ fun CenterHomePage(
       )
     }
 
-    // Middle interactive phone zone: One UI Folders + 4x2 Pinned Favorite Apps
+    // Middle interactive phone zone: iOS 26 Bento Cards (or Folders / Minimal) + 4x2 Pinned Apps
     Column(
       modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // One UI Pop-up Folders Row
-      Row(
-        modifier = Modifier.fillMaxWidth().staggerReveal(1, triggerReveal, settings.motion),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        settings.quickFolders.take(3).forEach { folder ->
-          val folderApps = folder.componentKeys.mapNotNull { appMap[it] }
-          val folderShape = RoundedCornerShape(24.dp)
-          val folderInteraction = remember(folder.id) { MutableInteractionSource() }
-          Column(
-            modifier =
-              Modifier.weight(1f)
-                .luciGlass(
-                  hazeState = hazeState,
-                  shape = folderShape,
-                  finish = settings.glassFinish,
-                  role = GlassRole.LENS,
-                  interactionSource = folderInteraction,
-                )
-                .border(0.8.dp, Color(folder.colorArgb).copy(alpha = 0.48f), folderShape)
-                .luciPress(
-                  motion = settings.motion,
-                  hapticsEnabled = settings.haptics,
-                  onClick = { onOpenFolder(folder) },
-                  interactionSource = folderInteraction,
-                )
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+      when (settings.homeWidgetStyle) {
+        HomeWidgetStyle.BENTO -> {
+          BentoGlassRow(
+            settings = settings,
+            vitals = vitals,
+            accentColor = accentColor,
+            hazeState = hazeState,
+            modifier = Modifier.staggerReveal(1, triggerReveal, settings.motion),
+            onLeftTap = onOpenNoteEditor,
+            onRightTap = onOpenLeftPanel,
+          )
+        }
+        HomeWidgetStyle.FOLDERS -> {
+          val folderRim = rememberGlassRimBrush(settings.glassFinish)
+          Row(
+            modifier = Modifier.fillMaxWidth().staggerReveal(1, triggerReveal, settings.motion),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Box(
-              modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).padding(2.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              if (folderApps.isEmpty()) {
-                Icon(Icons.Rounded.FolderOpen, null, tint = Color(folder.colorArgb), modifier = Modifier.size(28.dp))
-              } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  for (row in folderApps.take(4).chunked(2)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                      for (entry in row) {
-                        AppIconView(
-                          app = entry,
-                          appRepo = appRepo,
-                          iconLook = settings.iconLook,
-                          iconShape = settings.iconShape,
-                          accentColor = accentColor,
-                          size = 27.dp,
-                        )
+            settings.quickFolders.take(3).forEach { folder ->
+              val folderApps = folder.componentKeys.mapNotNull { appMap[it] }
+              val folderShape = RoundedCornerShape(24.dp)
+              val folderInteraction = remember(folder.id) { MutableInteractionSource() }
+              Column(
+                modifier =
+                  Modifier.weight(1f)
+                    .luciGlass(
+                      hazeState = hazeState,
+                      shape = folderShape,
+                      finish = settings.glassFinish,
+                      role = GlassRole.LENS,
+                      interactionSource = folderInteraction,
+                    )
+                    .border(0.75.dp, folderRim, folderShape)
+                    .luciPress(
+                      motion = settings.motion,
+                      hapticsEnabled = settings.haptics,
+                      onClick = { onOpenFolder(folder) },
+                      interactionSource = folderInteraction,
+                    )
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+              ) {
+                Box(
+                  modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).padding(2.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  if (folderApps.isEmpty()) {
+                    Icon(Icons.Rounded.FolderOpen, null, tint = Color(folder.colorArgb), modifier = Modifier.size(28.dp))
+                  } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                      for (row in folderApps.take(4).chunked(2)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                          for (entry in row) {
+                            AppIconView(
+                              app = entry,
+                              appRepo = appRepo,
+                              iconLook = settings.iconLook,
+                              iconShape = settings.iconShape,
+                              accentColor = accentColor,
+                              size = 27.dp,
+                            )
+                          }
+                        }
                       }
                     }
                   }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                  text = folder.name,
+                  color = Color.White,
+                  fontSize = 11.5.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
               }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-              text = folder.name,
-              color = Color.White,
-              fontSize = 11.5.sp,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
           }
         }
+        HomeWidgetStyle.MINIMAL -> Unit
       }
 
       // 4x2 Home Pinned Apps Grid (iOS/Pixel style)
@@ -417,6 +436,185 @@ fun CenterHomePage(
         ) {
           Text("Swipe up & long-press any app to pin to Home", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun BentoGlassRow(
+  settings: StudioSettings,
+  vitals: DeviceVitals,
+  accentColor: Color,
+  hazeState: HazeState,
+  modifier: Modifier = Modifier,
+  onLeftTap: () -> Unit,
+  onRightTap: () -> Unit,
+) {
+  val cardShape = RoundedCornerShape(26.dp)
+  val rimBrush = rememberGlassRimBrush(settings.glassFinish)
+  val leftInteraction = remember { MutableInteractionSource() }
+  val rightInteraction = remember { MutableInteractionSource() }
+
+  val taskLines =
+    remember(settings.pinnedNote, settings.focusMinutesTarget, vitals.nextEventTitle) {
+      val custom =
+        settings.pinnedNote
+          .split('\n')
+          .map { it.trim() }
+          .filter { it.isNotBlank() }
+          .take(3)
+      custom.ifEmpty {
+        listOf(
+          "Focus block · ${settings.focusMinutesTarget}m",
+          vitals.nextEventTitle ?: "Tap to add study note",
+          "Swipe right → Widgets",
+        )
+      }
+    }
+
+  val weekday = remember { SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()).uppercase(Locale.US) }
+  val dayNum = remember { SimpleDateFormat("d", Locale.getDefault()).format(Date()) }
+
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    // Left Frosted Bento Card (Reminders / Focus style)
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .height(144.dp)
+          .luciGlass(
+            hazeState = hazeState,
+            shape = cardShape,
+            finish = settings.glassFinish,
+            role = GlassRole.CARD,
+            interactionSource = leftInteraction,
+          )
+          .border(0.75.dp, rimBrush, cardShape)
+          .luciPress(
+            motion = settings.motion,
+            hapticsEnabled = settings.haptics,
+            onClick = onLeftTap,
+            interactionSource = leftInteraction,
+          )
+          .padding(14.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text("Reminders", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        Text("${taskLines.size}", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        taskLines.take(3).forEach { line ->
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(13.dp)
+                  .border(1.1.dp, Color.White.copy(alpha = 0.44f), CircleShape)
+            )
+            Text(
+              text = line,
+              color = Color.White.copy(alpha = 0.88f),
+              fontSize = 11.5.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+    }
+
+    // Right Frosted Bento Card (Calendar + Live Vitals pill)
+    Column(
+      modifier =
+        Modifier.weight(1f)
+          .height(144.dp)
+          .luciGlass(
+            hazeState = hazeState,
+            shape = cardShape,
+            finish = settings.glassFinish,
+            role = GlassRole.CARD,
+            interactionSource = rightInteraction,
+          )
+          .border(0.75.dp, rimBrush, cardShape)
+          .luciPress(
+            motion = settings.motion,
+            hapticsEnabled = settings.haptics,
+            onClick = onRightTap,
+            interactionSource = rightInteraction,
+          )
+          .padding(14.dp),
+      verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column {
+        Text(
+          text = weekday,
+          color = Color.White.copy(alpha = 0.72f),
+          fontSize = 10.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.8.sp,
+        )
+        Text(
+          text = dayNum,
+          color = Color.White,
+          fontSize = 30.sp,
+          fontWeight = FontWeight.Normal,
+          lineHeight = 32.sp,
+        )
+      }
+
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.88f)))
+        Text(
+          text = vitals.nextEventTitle ?: "${vitals.wifiLabel} · ${vitals.batteryTempC.toInt()}°C",
+          color = Color.White.copy(alpha = 0.86f),
+          fontSize = 11.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      val statusChip =
+        when {
+          vitals.isBypassLikely -> "${vitals.batteryPercent}% · Bypass ON"
+          vitals.isCharging -> "${vitals.batteryPercent}% · +${String.format(Locale.US, "%.1f", vitals.watts)}W"
+          vitals.isPluggedIn -> "${vitals.batteryPercent}% · ${vitals.pluggedSource}"
+          else -> "${vitals.batteryPercent}% · ${vitals.currentMa}mA"
+        }
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(
+          modifier =
+            Modifier.width(2.5.dp)
+              .height(14.dp)
+              .clip(CircleShape)
+              .background(if (vitals.isBypassLikely) Color(0xFF6EE7B7) else accentColor)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+          text = statusChip,
+          color = Color.White,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }
